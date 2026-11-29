@@ -1061,12 +1061,15 @@
   }
   function renderBuffGuide(){
     const canonical=name=>String(name??'').trim().toLowerCase().replace(/\s+/g,' ');
-    for(const row of document.querySelectorAll('#demilich-buff-guide [data-buff-name]')){
+    const rows=document.querySelectorAll('#demilich-buff-guide [data-buff-name]');
+    let matched=0;
+    for(const row of rows){
       const level=Number(row.dataset.buffLevel);
       const spell=state.spells.find(s=>Number(s.level)===level&&canonical(s.name)===canonical(row.dataset.buffName));
       const button=row.querySelector('[data-buff-prepare]'),status=row.querySelector('[data-buff-status]');
       if(!button||!status)continue;
       if(!spell){button.disabled=true;delete button.dataset.id;status.textContent='Not in your current spellbook';button.title='Add or learn the spell first';continue;}
+      matched++;
       const copies=state.prepared.filter(p=>p.spellId===spell.id);
       const ready=copies.filter(p=>!p.used).length,cast=copies.length-ready;
       const free=Math.max(0,prepLimit(level)-currentCount(level));
@@ -1075,6 +1078,8 @@
       button.title=free===0?'No free preparation slots at this level':'Prepare one copy of '+spell.name;
       status.textContent=ready+' ready · '+cast+' cast · '+free+' free L'+level+' slot'+(free===1?'':'s');
     }
+    const version=document.getElementById('buff-guide-version');
+    if(version)version.textContent='v45 · '+rows.length+' preparation controls · '+matched+' matched to your spellbook';
   }
   function render(){updateStats();renderLibrary();renderPrep();renderCogitation();renderSlotControls();renderPresets();renderBuffGuide();window.refreshGrimoireSkills?.();window.refreshGrimoireSheet?.();window.refreshCombatRolls?.();}
   function setView(name){
@@ -1083,7 +1088,7 @@
     $$('.view').forEach(el=>el.hidden=(el.id!==`view-${name}`));
     $$('[data-view]').forEach(el=>{el.classList.toggle('active',el.dataset.view===name);if(el.dataset.view===name)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');});
     if(name==='prepared')renderPrep();
-    if(name==='journal')renderSlotControls();
+    if(name==='journal'){renderSlotControls();renderBuffGuide();}
     window.scrollTo({top:Math.min(320,window.scrollY),behavior:'auto'});
   }
   function openEditor(id=null){
