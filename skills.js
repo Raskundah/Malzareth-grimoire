@@ -76,7 +76,7 @@
   const state=()=>window.GRIMOIRE?.getState();
   const abilityScore=(code,s)=>{
     if(!code)return null;
-    return code==='INT' ? s.intelligence : (s.abilities?.[code]??BASE_ABILITIES[code]);
+    const b=window.GRIMOIRE?.activeBuffStats?.();return b?.ab?.[code]??(code==='INT'?s.intelligence:(s.abilities?.[code]??BASE_ABILITIES[code]));
   };
   function details(skill,localOverride=null){
     const s=state();
@@ -89,17 +89,17 @@
     const extra=Number.isFinite(Number(over.extra))?Number(over.extra):0;
     // Combat quick checks come from the live Character Folio rather than
     // remaining stuck on the original printed saving throws.
-    const c=s.sheet?.combat;
-    const brains=Number(String(s.sheet?.identity?.characterClass||'').match(/\bFactotum\s+(\d+)\b/i)?.[1]||0)>=3?Math.max(0,mod(s.intelligence)):0;
+    const c=s.sheet?.combat,b=window.GRIMOIRE.activeBuffStats();
+    const brains=Number(String(s.sheet?.identity?.characterClass||'').match(/\bFactotum\s+(\d+)\b/i)?.[1]||0)>=3?Math.max(0,mod(b.ab.INT)):0;
     if(c && skill.group==='Quick checks'){
       const dex=mod(abilityScore('DEX',s)),wis=mod(abilityScore('WIS',s));
-      const haste=c.buffs?.haste?1:0;
+      const haste=b.haste;
       const epicSave=Math.max(0,Math.floor(((s.sheet?.identity?.characterLevel||20)-20)/2));
       const numbers={
-        'initiative':dex+c.initiativeMisc+brains,
-        'fortitude-save':c.baseSaves.fort+c.saveResistance+c.saveMisc.fort+epicSave,
-        'reflex-save':c.baseSaves.ref+dex+c.saveResistance+c.saveMisc.ref+haste+epicSave,
-        'will-save':c.baseSaves.will+wis+c.saveResistance+c.saveMisc.will+epicSave
+        'initiative':dex+c.initiativeMisc+brains+b.initiative,
+        'fortitude-save':c.baseSaves.fort+c.saveResistance+c.saveMisc.fort+epicSave+b.fort,
+        'reflex-save':c.baseSaves.ref+dex+c.saveResistance+c.saveMisc.ref+epicSave+b.ref,
+        'will-save':c.baseSaves.will+wis+c.saveResistance+c.saveMisc.will+epicSave+b.will
       };
       return {bonus:(numbers[skill.id]??skill.total)+extra,ranks:0,extra,trainedOnly:false,canRoll:true};
     }
@@ -110,7 +110,7 @@
     const demi=s.sheet?.identity?.demilichRules===true;
     const racial=demi&&['hide','listen','move-silently','search','sense-motive','spot'].includes(skill.id)?12:0;
     const size=demi&&skill.id==='hide'?12:0;
-    const bonus=skill.total+delta+(ranks-skill.ranks)+extra+racial+size+(['STR','DEX'].includes(skill.ability)?brains:0);
+    const bonus=skill.total+delta+(ranks-skill.ranks)+extra+racial+size+(['STR','DEX'].includes(skill.ability)?brains:0)+b.skillLuck;
     return {bonus,ranks,extra,trainedOnly:!!skill.trainedOnly,canRoll:!skill.trainedOnly||ranks>0};
   }
   function render(){
