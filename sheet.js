@@ -21,29 +21,28 @@
   const blankFeature=()=>({id:uid(),name:'',category:'Other',effect:'',notes:'',usesPerDay:null,usedToday:0});
 
   function calcCombat(){
-    const s=get(),c=sheet().combat,a=s.abilities;
+    const s=get(),c=sheet().combat,b=api.activeBuffStats(),a=b.ab;
     const dex=mod(a.DEX),wis=mod(a.WIS),str=mod(a.STR),cha=mod(a.CHA);
     const hd=whole(sheet().identity.characterLevel,12,1,99),demi=sheet().identity.demilichRules===true,size=demi?4:0,insight=demi?hd:0;
     // Malzareth's pre-template +1 Dusty Rose insight and -1 Vulnerable flaw cancel.
     // The template supersedes the stone, but Vulnerable still applies to all ACs.
     const vulnerable=demi?1:0;
     const epicAttack=Math.max(0,Math.ceil((sheet().identity.characterLevel-20)/2)),epicSave=Math.max(0,Math.floor((sheet().identity.characterLevel-20)/2));
-    const haste=c.buffs.haste?1:0,mage=c.buffs.greaterMageArmor?Math.max(0,6-(Number(c.armorMisc)||0)):0,
-      shield=c.buffs.shield?4+Math.max(0,Math.min(5,whole(sheet().identity.characterLevel,18)-15)):0;
+    const haste=b.haste,mage=b.armor,shield=b.shield;
     const ac=10+dex+c.naturalArmor+c.enhanceNatural+c.deflection+
-      c.armorMisc+c.shieldMisc+haste+mage+shield+size+insight-vulnerable;
-    const touch=10+dex+c.deflection+haste+size+insight-vulnerable;
+      c.armorMisc+c.shieldMisc+haste+mage+shield+b.natural+b.acLuck+b.insightAC+size+insight-vulnerable;
+    const touch=10+dex+c.deflection+haste+b.acLuck+b.insightAC+size+insight-vulnerable;
     const flat=10+c.naturalArmor+c.enhanceNatural+c.deflection+
-      c.armorMisc+c.shieldMisc+mage+shield+size+insight-vulnerable;
+      c.armorMisc+c.shieldMisc+mage+shield+b.natural+b.acLuck+b.insightAC+size+insight-vulnerable;
     const saves={
-      fort:c.baseSaves.fort+c.saveResistance+c.saveMisc.fort+epicSave,
-      ref:c.baseSaves.ref+dex+c.saveResistance+c.saveMisc.ref+haste+epicSave,
-      will:c.baseSaves.will+wis+c.saveResistance+c.saveMisc.will+epicSave
+      fort:c.baseSaves.fort+c.saveResistance+c.saveMisc.fort+epicSave+b.fort,
+      ref:c.baseSaves.ref+dex+c.saveResistance+c.saveMisc.ref+epicSave+b.ref,
+      will:c.baseSaves.will+wis+c.saveResistance+c.saveMisc.will+epicSave+b.will
     };
     const speed=demi?180:c.speedFt;
     return {ac,touch,flat,saves,demi,size,insight,
-      initiative:dex+c.initiativeMisc+(Number(String(sheet().identity.characterClass||'').match(/\bFactotum\s+(\d+)\b/i)?.[1]||0)>=3?Math.max(0,mod(get().intelligence)):0),melee:c.bab+epicAttack+str+c.attackMisc+haste+size+insight,
-      ranged:c.bab+epicAttack+dex+c.attackMisc+haste+size+insight,grapple:c.bab+epicAttack+str+(demi?-12:0),
+      initiative:dex+c.initiativeMisc+b.initiative+(Number(String(sheet().identity.characterClass||'').match(/\bFactotum\s+(\d+)\b/i)?.[1]||0)>=3?Math.max(0,mod(a.INT)):0),melee:c.bab+epicAttack+str+c.attackMisc+b.attack+size+insight,
+      ranged:c.bab+epicAttack+dex+c.attackMisc+b.attack+size+insight,grapple:c.bab+epicAttack+str+(demi?-12:0),
       speedFt:haste?Math.min(2*speed,speed+30):speed,
       lichDC:10+(demi?hd:Math.floor(hd/2))+cha,fearDC:demi?14+cha:10+Math.floor(hd/2)+cha,haste,mage,shield};
   }
@@ -70,11 +69,11 @@
       <p class="muted small">${esc(id.origin)} · ${esc(id.size)} · ${esc(id.campaign)}</p></div>
       <div class="sheet-xp"><strong>Level ${esc(id.characterLevel)}</strong><span>${esc(id.xp.toLocaleString('en-GB'))} / ${esc(id.xpNext.toLocaleString('en-GB'))} XP</span>
       <div class="meter-track"><div class="meter-fill" style="width:${progress}%"></div></div><small class="muted">${esc(id.xpNote)}</small></div>`;
-    const state=get(),a=state.abilities;
+    const state=get(),a=api.activeBuffStats().ab;
     const names=[['STR','Strength'],['DEX','Dexterity'],['CON','Constitution'],['INT','Intelligence'],['WIS','Wisdom'],['CHA','Charisma']];
     $('sheet-summary').innerHTML=names.map(([key,name])=>{
       if(key==='CON')return stat(name,'—','Undead');
-      const score=key==='INT'?state.intelligence:a[key];
+      const score=a[key];
       return stat(name,score,signed(mod(score)));
     }).join('');
   }
@@ -120,8 +119,9 @@
       ${hp<=0?'<p class="sheet-warning">At 0 HP, an undead creature is destroyed under standard rules.</p>':''}`;
     $('sheet-temp-hp').value=temp;
     $('sheet-action-points').value=c.actionPoints;
-    $('sheet-defences').innerHTML=`<div class="sheet-summary compact">${stat('Armour Class',x.ac)}${stat('Touch AC',x.touch)}${stat('Flat-footed AC',x.flat)}${stat('Damage Reduction',x.demi?'15/epic AND bludgeoning':'15/ bludgeoning + magic')}</div>${x.demi?`<p class="muted small">Demilich: +${x.size} size and +${x.insight} insight to AC (normal, touch and flat-footed). Dusty Rose insight is superseded, and the −1 Vulnerable flaw remains. Remove any manually duplicated insight/size adjustments.</p>`:''}`;
+    $('sheet-defences').innerHTML=`<div class="sheet-summary compact">${stat('Armour Class',x.ac)}${stat('Touch AC',x.touch)}${stat('Flat-footed AC',c.buffs.foresight?'Not flat-footed':x.flat,c.buffs.foresight?'Foresight active':'')}${stat('Damage Reduction',x.demi?'15/epic AND bludgeoning':'15/ bludgeoning + magic')}</div>${x.demi?`<p class="muted small">Demilich: +${x.size} size and +${x.insight} insight to AC (normal, touch and flat-footed). Dusty Rose insight is superseded, and the −1 Vulnerable flaw remains. Remove any manually duplicated insight/size adjustments.</p>`:''}`;
     for(const [key,val] of Object.entries(c.buffs))document.querySelectorAll('[data-sheet-buff="'+key+'"]').forEach(el=>el.checked=val);
+    const b=api.activeBuffStats();const summary=$('sheet-active-buff-summary');if(summary){const signedDelta=n=>n>=0?'+'+n:String(n);summary.textContent='Net modifiers: armour '+signedDelta(b.armor)+', shield '+signedDelta(b.shield)+', natural armour '+signedDelta(b.natural)+', dodge '+signedDelta(b.haste)+', AC luck '+signedDelta(b.acLuck)+'. INT '+b.ab.INT+' · DEX '+b.ab.DEX+' · WIS '+b.ab.WIS+' · CL '+b.cl+'/'+b.necroCL+' (Necromancy). '+(b.srCheck?'Assay Spell Resistance: +10 vs chosen target only.':'');}
     $('sheet-attacks').innerHTML=`<div class="sheet-summary compact">${stat('Initiative',signed(x.initiative))}${stat('Base BAB',signed(c.bab),'Epic attack '+signed(Math.max(0,Math.ceil((sheet().identity.characterLevel-20)/2))))}${stat('Melee touch',signed(x.melee))}${stat('Ranged touch',signed(x.ranged))}${stat('Grapple',signed(x.grapple))}${stat(x.demi?'Soul / paralysis / SLA DC':'Lich ability DC',x.lichDC)}</div>
       <div class="sheet-summary compact">${stat('Fortitude',signed(x.saves.fort))}${stat('Reflex',signed(x.saves.ref))}${stat('Will',signed(x.saves.will))}</div>
       <p class="muted small">${x.demi?`Negative energy skull touch: 10d6+20, no damage save; paralysis Fort DC ${x.lichDC}. Trap the Soul and SLA saves DC ${x.lichDC}. Fear aura Will DC ${x.fearDC} (targets below 5 HD). Touch rolls include +${x.size} size and +${x.insight} insight; grapple includes −12 size.`:`Negative energy touch: 1d8+5; Will DC ${x.lichDC} halves. Paralysing touch: Fort DC ${x.lichDC}. Fear aura: Will DC ${x.lichDC} (targets below 5 HD).`}</p>
@@ -413,6 +413,7 @@
     save(sh=>{if(Object.prototype.hasOwnProperty.call(sh.combat.buffs,key))sh.combat.buffs[key]=e.target.checked;});
   }));
   $('sheet-inventory-search').addEventListener('input',e=>{inventoryQuery=e.target.value;renderInventory();});
+  $('sheet-clear-buffs')?.addEventListener('click',()=>{if(confirm('Clear active buff toggles? Spell expenditure, temporary HP and daily uses are unchanged.'))save(sh=>{for(const k of Object.keys(sh.combat.buffs))sh.combat.buffs[k]=false;});});
   $('sheet-temp-hp').addEventListener('change',e=>save(sh=>{sh.combat.tempHP=whole(e.target.value,0,0,9999);}));
   $('sheet-action-points').addEventListener('change',e=>save(sh=>{sh.combat.actionPoints=whole(e.target.value,0,0,9999);}));
   $('sheet-conditions').addEventListener('change',e=>save(sh=>{sh.combat.conditions=e.target.value;}));
