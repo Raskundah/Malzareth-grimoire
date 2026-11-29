@@ -82,26 +82,27 @@
     const s=state();
     if(skill.baseId){
       const parent=details(byId.get(skill.baseId));
-      return {...parent,bonus:parent.bonus+skill.modifier,notes:skill.notes};
+      return {...parent,bonus:parent.bonus+skill.modifier,notes:skill.notes,parts:[parent.parts,'variant '+signed(skill.modifier)].filter(Boolean).join(' · ')};
     }
     const over=localOverride||s.skillOverrides?.[skill.id]||{};
     const ranks=Number.isFinite(Number(over.ranks))?Number(over.ranks):skill.ranks;
     const extra=Number.isFinite(Number(over.extra))?Number(over.extra):0;
     // Combat quick checks come from the live Character Folio rather than
     // remaining stuck on the original printed saving throws.
-    const c=s.sheet?.combat,b=window.GRIMOIRE.activeBuffStats();
-    const brains=Number(String(s.sheet?.identity?.characterClass||'').match(/\bFactotum\s+(\d+)\b/i)?.[1]||0)>=3?Math.max(0,mod(b.ab.INT)):0;
+    const c=s.sheet?.combat,b=window.GRIMOIRE.activeBuffStats(),checks=window.GRIMOIRE.checkModifiers();
+    const brains=checks.brains;
     if(c && skill.group==='Quick checks'){
       const dex=mod(abilityScore('DEX',s)),wis=mod(abilityScore('WIS',s));
       const haste=b.haste;
       const epicSave=Math.max(0,Math.floor(((s.sheet?.identity?.characterLevel||20)-20)/2));
       const numbers={
-        'initiative':dex+c.initiativeMisc+brains+b.initiative,
+        'initiative':checks.total-checks.manual,
         'fortitude-save':c.baseSaves.fort+c.saveResistance+c.saveMisc.fort+epicSave+b.fort,
         'reflex-save':c.baseSaves.ref+dex+c.saveResistance+c.saveMisc.ref+epicSave+b.ref,
         'will-save':c.baseSaves.will+wis+c.saveResistance+c.saveMisc.will+epicSave+b.will
       };
-      return {bonus:(numbers[skill.id]??skill.total)+extra,ranks:0,extra,trainedOnly:false,canRoll:true};
+      const parts=skill.id==='initiative'?'DEX '+signed(checks.dex)+' · Brains over Brawn '+signed(brains)+' · feat '+signed(checks.featBonus)+' · competence '+signed(checks.competence)+' · luck '+signed(checks.luck)+' · Nerveskitter '+signed(checks.nerveskitter)+' · legacy adjustment '+signed(checks.legacyAdjustment)+' · manual '+signed(extra):'';
+      return {bonus:(numbers[skill.id]??skill.total)+extra,ranks:0,extra,trainedOnly:false,canRoll:true,parts};
     }
     const delta=skill.ability
       ? mod(abilityScore(skill.ability,s))-mod(BASE_ABILITIES[skill.ability])
@@ -110,8 +111,12 @@
     const demi=s.sheet?.identity?.demilichRules===true;
     const racial=demi&&['hide','listen','move-silently','search','sense-motive','spot'].includes(skill.id)?12:0;
     const size=demi&&skill.id==='hide'?12:0;
-    const bonus=skill.total+delta+(ranks-skill.ranks)+extra+racial+size+(['STR','DEX'].includes(skill.ability)?brains:0)+b.skillLuck;
-    return {bonus,ranks,extra,trainedOnly:!!skill.trainedOnly,canRoll:!skill.trainedOnly||ranks>0};
+    const ability=skill.ability?mod(abilityScore(skill.ability,s)):0;
+    const historical=skill.total-skill.ranks-(skill.ability?mod(BASE_ABILITIES[skill.ability]):0);
+    const brainsBonus=['STR','DEX'].includes(skill.ability)?brains:0;
+    const bonus=ranks+ability+historical+extra+racial+size+brainsBonus+b.skillLuck+checks.prism;
+    const parts=[ranks+' ranks',skill.ability+' '+signed(ability),historical?'recorded bonuses '+signed(historical):'',racial?'demilich racial increment '+signed(racial):'',size?'size '+signed(size):'',brainsBonus?'Brains over Brawn '+signed(brainsBonus):'',checks.prism?'Pale Green Prism '+signed(checks.prism):'',b.skillLuck?'Prayer '+signed(b.skillLuck):'',extra?'manual '+signed(extra):''].filter(Boolean).join(' · ');
+    return {bonus,ranks,extra,trainedOnly:!!skill.trainedOnly,canRoll:!skill.trainedOnly||ranks>0,parts};
   }
   function render(){
     const query=$('skill-search').value.trim().toLowerCase();
@@ -120,10 +125,10 @@
       const det=details(spec);
       const canRoll=det.canRoll;
       const bonus=det.bonus+situational;
-      const title=spec.notes||'';
+      const title=[spec.notes||'',det.parts||''].filter(Boolean).join(' — ');
       const hint=spec.baseId?'Variant · edit the underlying skill':spec.ability||'Ability-independent';
       return `<div class="skill-row" title="${esc(title)}">
-        <div class="skill-row-info"><strong>${esc(spec.name)}</strong><small>${esc(hint)} · ${det.ranks} ranks${canRoll?'':' · trained only'}</small></div>
+        <div class="skill-row-info"><strong>${esc(spec.name)}</strong><small>${esc(hint)} · ${det.ranks} ranks${canRoll?'':' · trained only'}</small>${det.parts?`<small class="muted" style="white-space:normal;overflow-wrap:anywhere">${esc(det.parts)}</small>`:''}</div>
         <button type="button" class="skill-roll" data-skill-roll="${esc(spec.id)}" ${canRoll?'':'disabled title="Requires training (rank 1 or higher)"'}>⚄ ${signed(bonus)}</button>
         <button type="button" class="skill-edit" data-skill-edit="${esc(spec.baseId||spec.id)}" title="Edit ranks and modifiers for ${esc(spec.name)}" aria-label="Edit ${esc(spec.name)}">✎</button>
       </div>`;
@@ -161,7 +166,7 @@
     const det=details(spec);
     $('skill-edit-id').value=id;
     $('skill-dialog-title').textContent=spec.name;
-    $('skill-editor-description').textContent=(spec.ability||'Fixed')+' · base '+signed(spec.total)+'. '+(spec.notes||'');
+    $('skill-editor-description').textContent=(det.parts||spec.ability||'Fixed')+'. '+(spec.notes||'')+' Manual extra excludes automatic Brains over Brawn and equipped Pale Green Prism.';
     $('skill-edit-ranks').value=det.ranks;
     $('skill-edit-ranks').disabled=quick.includes(spec);
     $('skill-edit-extra').value=det.extra;
