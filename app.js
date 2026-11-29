@@ -1110,17 +1110,19 @@
     persist();render();toast(spell.name+' cast.');
     return true;
   }
-  function renderBuffGuide(){
+  function renderSpellGuide(selector,versionId,label){
     const canonical=name=>String(name??'').trim().toLowerCase().replace(/\s+/g,' ');
-    const rows=document.querySelectorAll('#demilich-buff-guide [data-buff-name]');
+    const rows=document.querySelectorAll(selector+' [data-buff-name]');
     let matched=0;
     for(const row of rows){
       const level=Number(row.dataset.buffLevel);
       const spell=state.spells.find(s=>Number(s.level)===level&&canonical(s.name)===canonical(row.dataset.buffName));
-      const button=row.querySelector('[data-buff-prepare]'),castButton=row.querySelector('[data-buff-cast]'),status=row.querySelector('[data-buff-status]');
+      const button=row.querySelector('[data-buff-prepare]'),castButton=row.querySelector('[data-buff-cast]'),status=row.querySelector('[data-buff-status]'),viewButton=row.querySelector('[data-buff-view]'),dc=row.parentElement?.querySelector('[data-offensive-dc]');
       if(!button||!status)continue;
-      if(!spell){button.disabled=true;delete button.dataset.id;if(castButton){castButton.disabled=true;delete castButton.dataset.id;castButton.title='Spell not in your current spellbook';}status.textContent='Not in your current spellbook';button.title='Add or learn the spell first';continue;}
+      if(!spell){if(viewButton){viewButton.disabled=true;delete viewButton.dataset.id;}if(dc)dc.textContent='';button.disabled=true;delete button.dataset.id;if(castButton){castButton.disabled=true;delete castButton.dataset.id;castButton.title='Spell not in your current spellbook';}status.textContent='Not in your current spellbook';button.title='Add or learn the spell first';continue;}
       matched++;
+      if(viewButton){viewButton.disabled=false;viewButton.dataset.id=spell.id;}
+      if(dc){const save=String(spell.save||'').trim();dc.textContent=save&&!/^none\b/i.test(save)?' · DC '+dcFor(spell.level,spell.school)+' if applicable':'';}
       const copies=state.prepared.filter(p=>p.spellId===spell.id);
       const ready=copies.filter(p=>!p.used).length,cast=copies.length-ready;
       const free=Math.max(0,prepLimit(level)-currentCount(level));
@@ -1130,8 +1132,59 @@
       if(castButton){castButton.dataset.id=spell.id;castButton.disabled=ready===0;castButton.title=ready===0?'No uncast prepared copies':'Cast one prepared copy of '+spell.name;castButton.textContent=ready>0?'Cast ('+ready+')':'Cast';}
       status.textContent=ready+' ready · '+cast+' cast · '+free+' free L'+level+' slot'+(free===1?'':'s');
     }
-    const version=document.getElementById('buff-guide-version');
-    if(version)version.textContent='v47 · '+rows.length+' buff entries · '+matched+' matched to your spellbook';
+    const version=document.getElementById(versionId);
+    if(version)version.textContent='v48 · '+rows.length+' '+label+' · '+matched+' matched to your spellbook';
+  }
+
+  const DEMI_ATWILL={"alter-self":"Alter Self","astral-projection":"Astral Projection","create-undead":"Create Undead","create-greater-undead":"Create Greater Undead","death-knell":"Death Knell","enervation":"Enervation","greater-dispel":"Greater Dispel Magic","harm":"Harm","summon-1":"Summon Monster I","summon-2":"Summon Monster II","summon-3":"Summon Monster III","summon-4":"Summon Monster IV","summon-5":"Summon Monster V","summon-6":"Summon Monster VI","summon-7":"Summon Monster VII","summon-8":"Summon Monster VIII","summon-9":"Summon Monster IX","telekinesis":"Telekinesis","weird":"Weird","skull-touch":"Skull touch"};
+  let lastDemiUse='';
+  function demiFeature(id){
+    if(!state.sheet?.identity?.demilichRules)return null;
+    const list=id==='demi-blinding-speed'?state.sheet.feats:state.sheet.features;
+    if(!['demi-trap-soul','demi-planar-ally','demi-blinding-speed'].includes(id))return null;
+    const item=list?.find(f=>f.id===id);
+    return item&&Number.isInteger(item.usesPerDay)&&item.usesPerDay>0?item:null;
+  }
+  function useDemiDaily(id,delta){
+    const x=demiFeature(id);
+    if(!x)return false;
+    const used=Math.max(0,Math.min(x.usesPerDay,Number(x.usedToday)||0));
+    if(delta!==1&&delta!==-1)return false;
+    if((delta===1&&used>=x.usesPerDay)||(delta===-1&&used<=0))return false;
+    x.usedToday=used+delta;
+    lastDemiUse=(delta===1?'Recorded: ':'Undid one use: ')+x.name;
+    persist();render();toast(lastDemiUse);
+    return true;
+  }
+  function useDemiAtWill(id){
+    if(!state.sheet?.identity?.demilichRules||!Object.prototype.hasOwnProperty.call(DEMI_ATWILL,id))return false;
+    lastDemiUse=DEMI_ATWILL[id]+' used (at will; no slot spent). Resolve effect separately.';
+    renderDemiPowers();toast(lastDemiUse);return true;
+  }
+  function renderDemiPowers(){
+    const panel=document.getElementById('demilich-powers');if(!panel)return;
+    const active=state.sheet?.identity?.demilichRules===true;
+    const status=document.getElementById('demi-power-status');
+    const hd=Number(state.sheet?.identity?.characterLevel)||0,cha=Math.floor((Number(state.abilities?.CHA||10)-10)/2);
+    if(status)status.textContent=active?'Template active · SLA/soul/paralysis DC '+(10+hd+cha)+' · Fear aura DC '+(14+cha)+' · Spellcaster level '+state.spellcastingLevel:'Demilich template not enabled; innate controls locked.';
+    for(const el of panel.querySelectorAll('[data-demi-atwill],[data-demi-active]'))el.disabled=!active;
+    for(const el of panel.querySelectorAll('[data-demi-remaining]')){
+      const id=el.dataset.demiRemaining,x=demiFeature(id);
+      el.textContent=x?(x.usesPerDay-Math.max(0,Math.min(x.usesPerDay,Number(x.usedToday)||0)))+' / '+x.usesPerDay+' remaining today':'Daily counter not recorded — check Character traits.';
+    }
+    for(const el of panel.querySelectorAll('[data-demi-spend],[data-demi-restore]')){
+      const x=demiFeature(el.dataset.id);
+      el.disabled=!x||(el.hasAttribute('data-demi-restore')?(Number(x.usedToday)||0)<=0:(Number(x.usedToday)||0)>=x.usesPerDay);
+    }
+    const soul=panel.querySelector('[data-demi-active]');
+    const trap=demiFeature('demi-trap-soul');
+    if(soul)soul.disabled=!trap||(Number(trap.usedToday)||0)>=trap.usesPerDay;
+    const last=document.getElementById('demi-last-use');if(last)last.textContent=lastDemiUse||'No power recorded in this session.';
+  }
+  function renderBuffGuide(){
+    renderSpellGuide('#demilich-buff-guide','buff-guide-version','buff entries');
+    renderSpellGuide('#offensive-guide','offensive-guide-version','offensive entries');
+    renderDemiPowers();
   }
   function render(){updateStats();renderLibrary();renderPrep();renderCogitation();renderSlotControls();renderPresets();renderBuffGuide();window.refreshGrimoireSkills?.();window.refreshGrimoireSheet?.();window.refreshCombatRolls?.();}
   function setView(name){
@@ -1256,6 +1309,10 @@
     else if(action==='favorite'){const s=state.spells.find(s=>s.id===id);if(s){s.favorite=!s.favorite;persist();renderLibrary();}}
     else if(action==='quick-prepare')prepare(id);
     else if(action==='buff-cast')castBuff(id);
+    else if(action==='demi-spend')useDemiDaily(id,1);
+    else if(action==='demi-restore')useDemiDaily(id,-1);
+    else if(action==='demi-use-atwill')useDemiAtWill(id);
+    else if(action==='demi-soul-save'){const x=demiFeature('demi-trap-soul');if(x&&(Number(x.usedToday)||0)<x.usesPerDay){lastDemiUse='Target saved against Trap the Soul: four negative levels unless protected by death ward. No use spent.';renderDemiPowers();toast(lastDemiUse);}}
     else if(action==='roll-effect'){
       const spell=state.spells.find(s=>s.id===id);
       const effect=spellReference?.rollFor(spell,{
