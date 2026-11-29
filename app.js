@@ -3,7 +3,7 @@
   'use strict';
   const STORAGE_KEY = 'ashen-crown-grimoire-v1';
   const MAX_LEVEL = 9;
-  const DATA_VERSION = 28;
+  const DATA_VERSION = 29;
   const PREFIGHT_NAMES = ['Mirror Image','Heroics','Wall of Stone','Greater Blink','Dimension Jumper','Disintegrate','Planar Binding','Freezing Fog'];
   const LEVEL13_NAMES = ['Waves of Exhaustion','Greater Teleport','Sword of Darkness'];
   const LEVEL19_CATALOG = ['Plague of Undead','Gate'];
@@ -139,8 +139,25 @@
     const total=dex+brains+known+legacyAdjustment+manual+nerveskitter;
     return {dex,brains,prism,belt,vagabond,featBonus,competence,luck,legacyAdjustment,manual,nerveskitter,total,override};
   }
+  // Asmodeus's confirmed reward: one conventional wizard spell and two epic formulae.
+  const ASMODEUS_GENESIS={
+    id:'grant-asmodeus-genesis',name:'Genesis',level:9,school:'Conjuration',status:'spellbook',
+    source:'Epic Level Handbook / 3.5 SRD; formula granted by Asmodeus',
+    detailsSource:'3.5 SRD — Genesis (Sor/Wiz 9)',
+    casting:'1 week (8 hours/day)',components:'V, S, M (crystalline sphere), XP (5,000 XP)',
+    range:'180 ft. (see description)',target:'Effect: demiplane coterminous with the Ethereal Plane, centred on caster',
+    duration:'Instantaneous',save:'None',sr:'No',
+    description:'Cast on the Ethereal Plane to establish a small demiplane. Its radius increases by 1 foot per day until reaching 180 feet. Choose environmental properties such as terrain, water, atmosphere and temperature. The spell does not supply life or constructed structures. Further castings after the initial plane reaches full size increase its maximum radius by another 180 feet each.',
+    notes:'Received from Asmodeus as part of the three selected formulae, 29 November 2026. Not yet cast. Each casting costs 5,000 XP; no automatic XP deduction. Time traits are not specified by the arcane SRD text; any special temporal trait requires campaign adjudication. Source: https://www.d20srd.org/srd/epic/spells/genesis.htm',
+    favorite:false,tags:['utility']
+  };
+  function addAsmodeusGenesis(spells,normalize){
+    if(spells.some(s=>Number(s.level)===9&&String(s.name).trim().toLowerCase()==='genesis'))return false;
+    spells.push(normalize(ASMODEUS_GENESIS));return true;
+  }
   const stateFactory = () => {
     const spells = structuredClone(defaults).map(s=>({...s,tags:spellTagger?.tagsFor(s)||[]}));
+    addAsmodeusGenesis(spells,normalizeSpell);
     const prepared = [];
     Object.entries(window.STARTER_PREPARATION||{}).forEach(([level, names]) => names.forEach(name => {
       const spell = spells.find(s => s.name === name && s.level === Number(level));
@@ -241,6 +258,7 @@
     if(!input || !Array.isArray(input.spells) || !Array.isArray(input.prepared)) throw new Error('Not a valid grimoire backup.');
     if(input.spells.length>2500 || input.prepared.length>1000) throw new Error('Backup is too large.');
     const spells = input.spells.map(normalizeSpell).filter(s=>s.name);
+    if((Number(input.version)||1)<29)addAsmodeusGenesis(spells,normalizeSpell);
     // Fill previously unverified schools from corrected starter records.
     // Preserve every nonempty school and never rewrite custom user spells.
     if ((Number(input.version) || 1) < 8) {
@@ -1233,7 +1251,7 @@
       status.textContent=ready+' ready · '+cast+' cast · '+free+' free L'+level+' slot'+(free===1?'':'s');
     }
     const version=document.getElementById(versionId);
-    if(version)version.textContent='v53 · '+rows.length+' '+label+' · '+matched+' matched to your spellbook';
+    if(version)version.textContent='v54 · '+rows.length+' '+label+' · '+matched+' matched to your spellbook';
   }
 
   const DEMI_ATWILL={"alter-self":"Alter Self","astral-projection":"Astral Projection","create-undead":"Create Undead","create-greater-undead":"Create Greater Undead","death-knell":"Death Knell","enervation":"Enervation","greater-dispel":"Greater Dispel Magic","harm":"Harm","summon-1":"Summon Monster I","summon-2":"Summon Monster II","summon-3":"Summon Monster III","summon-4":"Summon Monster IV","summon-5":"Summon Monster V","summon-6":"Summon Monster VI","summon-7":"Summon Monster VII","summon-8":"Summon Monster VIII","summon-9":"Summon Monster IX","telekinesis":"Telekinesis","weird":"Weird","skull-touch":"Skull touch"};
@@ -1351,7 +1369,7 @@
   function renderBuffGuide(){
     renderSpellGuide('#demilich-buff-guide','buff-guide-version','buff entries');
     renderSpellGuide('#offensive-guide','offensive-guide-version','offensive entries');
-    renderDemiPowers();renderFactotum();
+    renderDemiPowers();renderFactotum();renderSpellGuide('#asmodeus-formulae','asmodeus-guide-version','ordinary spell entries');
   }
   function render(){updateStats();renderLibrary();renderPrep();renderCogitation();renderSlotControls();renderPresets();renderBuffGuide();window.refreshGrimoireSkills?.();window.refreshGrimoireSheet?.();window.refreshCombatRolls?.();}
   function setView(name){
