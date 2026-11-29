@@ -1054,7 +1054,14 @@
     state.prepared.push({id:uid(),spellId:s.id,used:false});
     persist();render();toast(`${s.name} prepared.`);
   }
+  // UI-only preferences; never included in or modify the character save.
+  const foldKey='malzareth-grimoire-folds-v1';
+  let folds={};try{folds=JSON.parse(localStorage.getItem(foldKey)||'{}')||{};}catch{}
+  function foldPreference(key,fallback){return typeof folds[key]==='boolean'?folds[key]:fallback;}
+  function initializeFolds(){for(const el of document.querySelectorAll('details[data-fold-key]'))el.open=foldPreference(el.dataset.foldKey,el.open);}
+  document.addEventListener('toggle',e=>{const el=e.target;if(el?.matches?.('details[data-fold-key]')){folds[el.dataset.foldKey]=el.open;try{localStorage.setItem(foldKey,JSON.stringify(folds));}catch{}}},true);
   function renderPrep(){
+    const prior=new Map([...$('#preparation-list').querySelectorAll('[data-fold-key]')].map(el=>[el.dataset.foldKey,el.open]));
     const max=Math.max(6,...state.spells.map(s=>s.level),...state.slots.map((n,i)=>n>0?i:0));
     $('#preparation-list').innerHTML=Array.from({length:max+1},(_,level)=>{
       const spells=state.spells.filter(s=>s.level===level).sort((a,b)=>a.name.localeCompare(b.name));
@@ -1076,7 +1083,7 @@
       const feat=reserved
         ? `<div class="prep-item is-reserved ${cog.used?'is-cast':''}"><span class="prep-name">✧ Alacritous Cogitation — ${cog.used?'expended'+(castSpell?' ('+esc(castSpell.name)+')':''):'open reserved slot'}</span></div>`
         : '';
-      return `<section class="prep-section"><div class="prep-top"><div class="prep-heading"><div class="prep-symbol">${level===0?'◌':level}</div><div><h3>${esc(labelLevel(level))}</h3><p>${used} cast · ${count-used} ready${reserved?' · 1 feat slot':''}</p></div></div><div><div class="prep-meter">${count+reserved} / ${total} slots</div><div class="meter-track"><div class="meter-fill" style="width:${total?Math.min(100,100*(count+reserved)/total):0}%"></div></div></div></div><div class="prep-content"><div class="prep-items">${content}${feat}${open || (!content&&!feat?'<div class="prep-item is-open"><span class="prep-name">No open slots</span></div>':'')}</div><div class="prep-controls"><select aria-label="Choose a spell for ${esc(labelLevel(level))}" id="prep-select-${level}" ${spells.length?'':'disabled'}>${spells.length?spells.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join(''):'<option>No known spells at this level</option>'}</select><button type="button" class="btn btn-outline" data-action="prepare-level" data-level="${level}" ${count>=prepLimit(level)||!spells.length?'disabled':''}>＋ Prepare</button></div>${overLimit?`<div class="prep-warning">⚠ ${overLimit} slot${overLimit===1?' is':'s are'} over the current limit. No spells were deleted; free a slot or adjust the reservation.</div>`:''}${total>0&&!hasNecro?'<div class="prep-warning">✧ A Necromancy spell is still required for the specialist slot at this level.</div>':''}</div></section>`;
+      return `<details class="prep-section grimoire-fold prep-fold" data-fold-key="prep-${level}" ${(prior.has("prep-"+level)?prior.get("prep-"+level):foldPreference("prep-"+level,false))?"open":""}><summary class="prep-top"><div class="prep-heading"><div class="prep-symbol">${level===0?'◌':level}</div><div><h3>${esc(labelLevel(level))}</h3><p>${used} cast · ${count-used} ready${reserved?' · 1 feat slot':''}</p></div></div><div><div class="prep-meter">${count+reserved} / ${total} slots</div><div class="meter-track"><div class="meter-fill" style="width:${total?Math.min(100,100*(count+reserved)/total):0}%"></div></div></div></summary><div class="prep-content"><div class="prep-items">${content}${feat}${open || (!content&&!feat?'<div class="prep-item is-open"><span class="prep-name">No open slots</span></div>':'')}</div><div class="prep-controls"><select aria-label="Choose a spell for ${esc(labelLevel(level))}" id="prep-select-${level}" ${spells.length?'':'disabled'}>${spells.length?spells.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join(''):'<option>No known spells at this level</option>'}</select><button type="button" class="btn btn-outline" data-action="prepare-level" data-level="${level}" ${count>=prepLimit(level)||!spells.length?'disabled':''}>＋ Prepare</button></div>${overLimit?`<div class="prep-warning">⚠ ${overLimit} slot${overLimit===1?' is':'s are'} over the current limit. No spells were deleted; free a slot or adjust the reservation.</div>`:''}${total>0&&!hasNecro?'<div class="prep-warning">✧ A Necromancy spell is still required for the specialist slot at this level.</div>':''}</div></details>`;
     }).join('');
   }
   function renderCogitation(){
@@ -1226,7 +1233,7 @@
       status.textContent=ready+' ready · '+cast+' cast · '+free+' free L'+level+' slot'+(free===1?'':'s');
     }
     const version=document.getElementById(versionId);
-    if(version)version.textContent='v52 · '+rows.length+' '+label+' · '+matched+' matched to your spellbook';
+    if(version)version.textContent='v53 · '+rows.length+' '+label+' · '+matched+' matched to your spellbook';
   }
 
   const DEMI_ATWILL={"alter-self":"Alter Self","astral-projection":"Astral Projection","create-undead":"Create Undead","create-greater-undead":"Create Greater Undead","death-knell":"Death Knell","enervation":"Enervation","greater-dispel":"Greater Dispel Magic","harm":"Harm","summon-1":"Summon Monster I","summon-2":"Summon Monster II","summon-3":"Summon Monster III","summon-4":"Summon Monster IV","summon-5":"Summon Monster V","summon-6":"Summon Monster VI","summon-7":"Summon Monster VII","summon-8":"Summon Monster VIII","summon-9":"Summon Monster IX","telekinesis":"Telekinesis","weird":"Weird","skull-touch":"Skull touch"};
@@ -1348,7 +1355,7 @@
   }
   function render(){updateStats();renderLibrary();renderPrep();renderCogitation();renderSlotControls();renderPresets();renderBuffGuide();window.refreshGrimoireSkills?.();window.refreshGrimoireSheet?.();window.refreshCombatRolls?.();}
   function setView(name){
-    if(!['library','prepared','dice','journal','character'].includes(name))return;
+    if(!['library','prepared','dice','journal','character','equipment'].includes(name))return;
     view=name;
     $$('.view').forEach(el=>el.hidden=(el.id!==`view-${name}`));
     $$('[data-view]').forEach(el=>{el.classList.toggle('active',el.dataset.view===name);if(el.dataset.view===name)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');});
@@ -1497,6 +1504,7 @@
     else if(action==='toggle-cast'){const p=state.prepared.find(p=>p.id===id);if(p){p.used=!p.used;persist();render();}}
     else if(action==='remove-prep'){state.prepared=state.prepared.filter(p=>p.id!==id);persist();render();}
   }
+  initializeFolds();
   document.addEventListener('click',actions);
   document.getElementById('factotum-skill')?.addEventListener('change',renderFactotum);
   document.getElementById('factotum-cantrip')?.addEventListener('change',e=>{const {f,active,level,daily}=factotumInfo();if(active&&level>=2&&daily&&!daily.usedToday&&!f.cantrip&&factotumSpellAllowed(e.target.value,level)){f.cantrip=e.target.value;persist();}renderFactotum();});
