@@ -113,6 +113,32 @@
     const cl=(Number(s.spellcastingLevel)||20)+1+(b.deathKnell?1:0);
     return {ab,base,armor,shield,natural,haste,acLuck,insightAC,attack:haste+luck,fort,ref,will,skillLuck:b.prayer?1:0,initiative:b.nerveskitter?5:0,foresight:!!b.foresight,cl,necroCL:cl+3,srCheck:b.assaySR?10:0,necro,asc};
   }
+  // The initiative panel and dice roller use the same source-based breakdown.
+  function checkModifiers(s){
+    const b=activeBuffStats(s),sheet=s.sheet||{},c=sheet.combat||{},id=sheet.identity||{};
+    const equipped=(key,re)=>Array.isArray(sheet.inventory)&&sheet.inventory.some(x=>x.equipped&&(Number(x.qty)||0)>0&&(x.id===key||re.test(String(x.name||''))));
+    const feat=(key,re)=>Array.isArray(sheet.feats)&&sheet.feats.some(x=>x.id===key||re.test(String(x.name||'')));
+    const abilityMod=v=>Math.floor((Number(v)-10)/2);
+    const brains=factotumLevel(sheet)>=3?Math.max(0,abilityMod(b.ab.INT)):0;
+    const prism=equipped('pale-green-prism-ioun-stone',/pale green prism/i)?1:0;
+    const belt=equipped('belt-of-battle',/belt of battle/i)?2:0;
+    const vagabond=equipped('sandals-of-the-vagabond',/vagabond/i)?2:0;
+    const improved=feat('improved-initiative',/^improved initiative$/i)?4:0;
+    const superior=feat('superior-initiative',/^superior initiative$/i)?8:0;
+    const featBonus=Math.max(improved,superior);
+    const competence=Math.max(prism,belt),luck=vagabond;
+    const known=featBonus+competence+luck;
+    const legacy=Number(c.initiativeMisc);
+    // Historical app used 4, 6 or 8 as aggregate feat/gear totals. Rebuild
+    // those from equipped items, not the stale aggregate. Preserve unusual
+    // totals as an explicit override until the player edits the adjustment.
+    const override=Number.isFinite(legacy)&&![4,6,8].includes(legacy);
+    const legacyAdjustment=override?legacy-known:0;
+    const manual=Number(s.skillOverrides?.initiative?.extra)||0;
+    const dex=abilityMod(b.ab.DEX),nerveskitter=b.initiative;
+    const total=dex+brains+known+legacyAdjustment+manual+nerveskitter;
+    return {dex,brains,prism,belt,vagabond,featBonus,competence,luck,legacyAdjustment,manual,nerveskitter,total,override};
+  }
   const stateFactory = () => {
     const spells = structuredClone(defaults).map(s=>({...s,tags:spellTagger?.tagsFor(s)||[]}));
     const prepared = [];
@@ -826,6 +852,7 @@
   window.GRIMOIRE = {
     getState:()=>state,
     activeBuffStats:()=>activeBuffStats(state),
+    checkModifiers:()=>checkModifiers(state),
     applyDemilichForm(scores){
       // Explicit activation only. Never infer the final mental scores from a stale backup.
       if(!state.sheet||state.sheet.identity.demilichRules)return false;
@@ -1199,7 +1226,7 @@
       status.textContent=ready+' ready · '+cast+' cast · '+free+' free L'+level+' slot'+(free===1?'':'s');
     }
     const version=document.getElementById(versionId);
-    if(version)version.textContent='v51 · '+rows.length+' '+label+' · '+matched+' matched to your spellbook';
+    if(version)version.textContent='v52 · '+rows.length+' '+label+' · '+matched+' matched to your spellbook';
   }
 
   const DEMI_ATWILL={"alter-self":"Alter Self","astral-projection":"Astral Projection","create-undead":"Create Undead","create-greater-undead":"Create Greater Undead","death-knell":"Death Knell","enervation":"Enervation","greater-dispel":"Greater Dispel Magic","harm":"Harm","summon-1":"Summon Monster I","summon-2":"Summon Monster II","summon-3":"Summon Monster III","summon-4":"Summon Monster IV","summon-5":"Summon Monster V","summon-6":"Summon Monster VI","summon-7":"Summon Monster VII","summon-8":"Summon Monster VIII","summon-9":"Summon Monster IX","telekinesis":"Telekinesis","weird":"Weird","skull-touch":"Skull touch"};
