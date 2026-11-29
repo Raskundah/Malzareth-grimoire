@@ -24,14 +24,17 @@
     const s=get(),c=sheet().combat,a=s.abilities;
     const dex=mod(a.DEX),wis=mod(a.WIS),str=mod(a.STR),cha=mod(a.CHA);
     const hd=whole(sheet().identity.characterLevel,12,1,99),demi=sheet().identity.demilichRules===true,size=demi?4:0,insight=demi?hd:0;
+    // Malzareth's pre-template +1 Dusty Rose insight and -1 Vulnerable flaw cancel.
+    // The template supersedes the stone, but Vulnerable still applies to all ACs.
+    const vulnerable=demi?1:0;
     const epicAttack=Math.max(0,Math.ceil((sheet().identity.characterLevel-20)/2)),epicSave=Math.max(0,Math.floor((sheet().identity.characterLevel-20)/2));
     const haste=c.buffs.haste?1:0,mage=c.buffs.greaterMageArmor?Math.max(0,6-(Number(c.armorMisc)||0)):0,
       shield=c.buffs.shield?4+Math.max(0,Math.min(5,whole(sheet().identity.characterLevel,18)-15)):0;
     const ac=10+dex+c.naturalArmor+c.enhanceNatural+c.deflection+
-      c.armorMisc+c.shieldMisc+haste+mage+shield+size+insight;
-    const touch=10+dex+c.deflection+haste+size+insight;
+      c.armorMisc+c.shieldMisc+haste+mage+shield+size+insight-vulnerable;
+    const touch=10+dex+c.deflection+haste+size+insight-vulnerable;
     const flat=10+c.naturalArmor+c.enhanceNatural+c.deflection+
-      c.armorMisc+c.shieldMisc+mage+shield+size+insight;
+      c.armorMisc+c.shieldMisc+mage+shield+size+insight-vulnerable;
     const saves={
       fort:c.baseSaves.fort+c.saveResistance+c.saveMisc.fort+epicSave,
       ref:c.baseSaves.ref+dex+c.saveResistance+c.saveMisc.ref+haste+epicSave,
@@ -117,7 +120,7 @@
       ${hp<=0?'<p class="sheet-warning">At 0 HP, an undead creature is destroyed under standard rules.</p>':''}`;
     $('sheet-temp-hp').value=temp;
     $('sheet-action-points').value=c.actionPoints;
-    $('sheet-defences').innerHTML=`<div class="sheet-summary compact">${stat('Armour Class',x.ac)}${stat('Touch AC',x.touch)}${stat('Flat-footed AC',x.flat)}${stat('Damage Reduction',x.demi?'15/epic AND bludgeoning':'15/ bludgeoning + magic')}</div>${x.demi?`<p class="muted small">Demilich: +${x.size} size and +${x.insight} insight to AC (normal, touch and flat-footed). Insight bonuses do not stack; remove any manually duplicated insight/size adjustments.</p>`:''}`;
+    $('sheet-defences').innerHTML=`<div class="sheet-summary compact">${stat('Armour Class',x.ac)}${stat('Touch AC',x.touch)}${stat('Flat-footed AC',x.flat)}${stat('Damage Reduction',x.demi?'15/epic AND bludgeoning':'15/ bludgeoning + magic')}</div>${x.demi?`<p class="muted small">Demilich: +${x.size} size and +${x.insight} insight to AC (normal, touch and flat-footed). Dusty Rose insight is superseded, and the −1 Vulnerable flaw remains. Remove any manually duplicated insight/size adjustments.</p>`:''}`;
     for(const [key,val] of Object.entries(c.buffs))document.querySelectorAll('[data-sheet-buff="'+key+'"]').forEach(el=>el.checked=val);
     $('sheet-attacks').innerHTML=`<div class="sheet-summary compact">${stat('Initiative',signed(x.initiative))}${stat('Base BAB',signed(c.bab),'Epic attack '+signed(Math.max(0,Math.ceil((sheet().identity.characterLevel-20)/2))))}${stat('Melee touch',signed(x.melee))}${stat('Ranged touch',signed(x.ranged))}${stat('Grapple',signed(x.grapple))}${stat(x.demi?'Soul / paralysis / SLA DC':'Lich ability DC',x.lichDC)}</div>
       <div class="sheet-summary compact">${stat('Fortitude',signed(x.saves.fort))}${stat('Reflex',signed(x.saves.ref))}${stat('Will',signed(x.saves.will))}</div>
