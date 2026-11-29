@@ -717,6 +717,42 @@
   // Shared, local-only state interface for the Dice tab's skill checks.
   window.GRIMOIRE = {
     getState:()=>state,
+    applyDemilichForm(scores){
+      // Explicit activation only. Never infer the final mental scores from a stale backup.
+      if(!state.sheet||state.sheet.identity.demilichRules)return false;
+      const sh=state.sheet;
+      if(Number(sh.identity.characterLevel)<21){toast('Reconcile the character level first (confirmed demilich checkpoint: 21 HD).');return false;}
+      const vals=['INT','WIS','CHA'].map(k=>Number(scores?.[k]));
+      if(vals.some(n=>!Number.isInteger(n)||n<1||n>99)){toast('Enter the final permanent equipped mental scores, not the amount of the bonus.');return false;}
+      // Save the entire previous local grimoire before touching anything.
+      try{localStorage.setItem(STORAGE_KEY+'-pre-demilich-backup',JSON.stringify(state));}catch(e){toast('Cannot create a safety copy. Export your Grimoire before proceeding.');return false;}
+      const [int,wis,cha]=vals;state.intelligence=int;state.abilities.WIS=wis;state.abilities.CHA=cha;
+      sh.identity.race='Lesser Tiefling Demilich';sh.identity.size='Diminutive';sh.identity.demilichRules=true;
+      sh.combat.speedFt=180;
+      sh.combat.defencesNotes='Demilich: DR 15/epic AND bludgeoning; vorpal weapons bypass DR but deal half damage. Turn resistance +20; acid, fire and sonic resistance 20; immune to cold, electricity, polymorph and mind-affecting effects. Magic immunity (Ex) covers magical and supernatural effects except shatter (half crystalline damage), dispel evil (3d6, Fort half), and holy smite (normal). Beneficial effects/self-casting interaction requires campaign ruling; do not assume bypass. Retains undead traits.';
+      sh.combat.attackNotes='Skull touch: 10d6+20 negative energy damage to living targets, no damage save; separate Fortitude save vs permanent paralysis. Natural weapons count as epic for DR. Diminutive skull has 0 ft reach. Soul trapping and fear aura use separate DCs. Body symbiosis and weapon manipulation are not assumed.';
+      const feature=(id,name,effect,max=null)=>{const old=sh.features.find(x=>x.id===id);if(old){old.name=name;old.category='Demilich';old.effect=effect;return;}sh.features.push({id,name,category:'Demilich',effect,usesPerDay:max,usedToday:0,notes:''});};
+      feature('lich-defenses','Demilich defences',sh.combat.defencesNotes);
+      feature('lich-touch','Demilich damaging touch','10d6+20 negative energy to living targets on melee touch, no damage save. Natural weapons treated as epic. Insight bonus equal to HD on touch attacks.');
+      feature('lich-paralysis','Demilich paralysing touch','Separate Fortitude save, DC 10 + HD + CHA modifier, or permanent paralysis. Remove paralysis or a curse-removing spell can free the victim; cannot be dispelled.');
+      feature('lich-fear','Demilich fear aura','Within 60 ft, creatures below 5 HD that see the demilich save Will DC 14 + CHA modifier against fear (CL 21).');
+      feature('lich-phylactery','Phylactery and eight soul gems','Eight completed soul gems, each acts as a phylactery. Reform in 1d10 days unless the original phylactery and all eight gems are destroyed. Crafting costs already resolved in campaign; no deduction in this app.');
+      feature('demi-trap-soul','Trap the Soul (Su)','Visible living creature within 300 ft: Fort DC 10 + HD + CHA modifier. Failure traps soul in one gem, body crumbles; soul consumed after 24 hours. Success inflicts 4 negative levels and does not spend a use. Death ward adds +5 on the save and prevents negative levels. Count only successful captures.',8);
+      feature('demi-still','Perfect Automatic Still Spell (Ex)','All known spells can be cast without somatic components. Does not remove verbal, material, focus, or XP requirements.');
+      feature('demi-slas','At-will spell-like abilities','Alter self, astral projection, create undead, create greater undead, death knell, enervation, greater dispel magic, harm, summon monster I–IX, telekinesis, weird. CL equals spellcaster level; save DC 10 + HD + CHA modifier. These do not expend prepared spell slots. Magic immunity interactions remain unresolved.');
+      feature('demi-planar-ally','Greater Planar Ally (Sp)','Twice daily; template spell-like ability, no prepared slot spent.',2);
+      feature('demi-transference','Phylactery Transference (Su)','Wearable items placed near phylactery confer their benefits remotely, respecting standard body-slot limits. Does not automatically grant remote activation or wielding of rods, staffs, scythe or other held items. Physical handling and beneficial-magic interaction require ruling.');
+      feature('demi-movement','Diminutive skull','Fly 180 ft. (perfect); +4 size to AC/attack; −12 grapple; +12 size Hide; 1 ft space, 0 ft reach. No additional STR/DEX changes specified by template.');
+      feature('demi-mental','Mental and racial bonuses','Template grants +10 INT, WIS, CHA. Final equipped scores entered explicitly; never add +10 a second time. Six specified skills receive +20 racial instead of prior +8 lich bonus.');
+      const feat=(id,name,effect,max=null)=>{if(sh.feats.some(x=>x.id===id||x.name.toLowerCase()===name.toLowerCase()))return;sh.feats.push({id,name,source:'Epic SRD / demilich template',effect,kind:'Epic (template)',notes:'Granted by the template; not a class-level feat selection.',usesPerDay:max,usedToday:0});};
+      feat('demi-blinding-speed','Blinding Speed','Free action: act as hasted for up to 5 rounds/day, nonconsecutive. Track rounds; do not stack with Haste.',5);
+      feat('demi-auto-quicken','Automatic Quicken Spell','Levels 0–3 can be quickened without higher slots; normal quicken restrictions and action limit apply.');
+      feat('demi-tenacious','Tenacious Magic','Choose one known spell or SLA (not yet confirmed). If dispelled, suppressed 1d4 rounds instead; suppressed rounds do not count against duration. Do not apply to every spell.');
+      for(const x of sh.inventory){if(!x.equipped)continue;const loc=String(x.location||'');if(/wield|held/i.test(loc)||/^(Weapon|Rod|Staff)/i.test(x.category)){x.equipped=false;x.location='Stored near phylactery (not held)';continue}if(/worn/i.test(loc)){x.location='Phylactery / '+loc.replace(/^worn\s*\/?\s*/i,'');}}
+      sh.audit.unshift('Demilich template explicitly activated. Confirm mental scores and that manual AC/attack/skill extras do not already include the HD insight, size or +12 racial increment. No XP, wealth, HP, spellcasting progression, skill ranks, prepared spells, or item charges were changed.');
+      sh.audit.unshift('Unresolved: beneficial magic vs magic immunity, skull/body symbiosis and weapon handling, Tenacious Magic choice. No house rule presumed.');
+      state.sheet=sheetModel?.normalize(sh)??sh;recalculateSlots();persist();render();toast('Demilich rules enabled. Existing preparations and inventory retained.');return true;
+    },
     recordLevel20HitDie(value){
       const die=Number(value);
       if(state.sheet?.identity.characterLevel!==20||state.level20?.hitDie!==null
