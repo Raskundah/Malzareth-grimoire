@@ -184,8 +184,44 @@
       <span>Inside Bag of Holding: ${bagWeight.toFixed(1)} / 1,500 lb ${unknown(inBag)?'· '+unknown(inBag)+' items unknown':''}</span>
       <small class="muted">Bag capacity also limited to 250 cubic feet. Total carrying load remains a partial estimate until item weights and contents are recorded.</small></div>`;
   }
+  const DAILY_ITEM_IDS=new Set(["rod-quicken-greater","rod-maximize-normal","belt-of-battle","third-eye-clarity","boots-of-speed","pearl-power-5"]);
+  function itemResourceKind(x){
+    if(['daily','finite','manual'].includes(x.recharge))return x.recharge;
+    if(DAILY_ITEM_IDS.has(x.id)&&x.charges!==null&&x.maxCharges!==null)return 'daily';
+    if(x.charges!==null&&/wand|staff/i.test(x.category+' '+x.name))return 'finite';
+    return 'manual';
+  }
+  function resourceRows(x){
+    const id=String(x.id||'');
+    if(id==='staff-necromancy')return [['Cause Fear',1],['Ghoul Touch',1],['Halt Undead',1],['Enervation',2],['Waves of Fatigue',2],['Circle of Death',3]];
+    if(id==='staff-transmutation')return [['Expeditious Retreat',1],['Alter Self',1],['Blink',1],['Polymorph',2],['Baleful Polymorph',2],['Disintegrate',3]];
+    if(id==='belt-of-battle')return [['Move action',1],['Standard action',2],['Full-round action',3]];
+    if(id==='boots-of-speed')return [['Haste round',1]];
+    return [[itemResourceKind(x)==='daily'?'Use once':'Spend 1 charge',1]];
+  }
+  function applyResourceSpend(x,cost){if(!x||!(x.qty>0)||!Number.isInteger(cost)||cost<1||x.charges===null||!Number.isFinite(x.charges)||x.charges<cost)return false;x.charges-=cost;return true;}
+  function refreshDailyEquipment(items){let count=0;for(const x of items){if(x.qty>0&&itemResourceKind(x)==='daily'&&Number.isFinite(x.maxCharges)&&x.maxCharges>=0&&x.charges!==null&&x.charges<x.maxCharges){x.charges=x.maxCharges;count++;}}return count;}
+  function renderEquipmentResources(){
+    const holder=$('equipment-resource-list');if(!holder)return;
+    const items=sheet().inventory.filter(x=>x.qty>0),charged=items.filter(x=>x.charges!==null);
+    const groups=[['daily','Daily rechargeable items'],['finite','Finite charges — wands & staffs'],['manual','Other charged items — manual recharge']];
+    const old=new Map([...holder.querySelectorAll('details[data-resource-group]')].map(el=>[el.dataset.resourceGroup,el.open]));
+    const card=x=>{
+      const kind=itemResourceKind(x),capacity=x.maxCharges===null?'?':x.maxCharges;
+      const rows=resourceRows(x).map(([label,cost])=>`<button type="button" class="btn btn-outline" data-sheet-action="use-charge" data-id="${esc(x.id)}" data-cost="${cost}" ${x.charges<cost?'disabled':''}>${esc(label)} · −${cost}</button>`).join('');
+      return `<article class="sheet-item"><div class="sheet-item-main"><strong>${esc(x.name)}</strong><div class="sheet-tags"><span>${esc(x.location)}</span><span>${x.equipped?'Equipped':'Not equipped'}</span></div><p class="equipment-counter">${esc(x.charges)} / ${esc(capacity)} ${kind==='daily'?'daily uses / rounds':'charges'} remaining</p>${x.notes?`<details><summary>Item details</summary><p class="muted small">${esc(x.notes)}</p></details>`:''}<div class="button-row equipment-actions">${rows}<button type="button" class="btn btn-outline" data-sheet-action="restore-charge" data-id="${esc(x.id)}" ${x.maxCharges===null||x.charges>=x.maxCharges?'disabled':''}>Correct +1</button><button type="button" class="btn btn-outline" data-sheet-action="edit-item" data-id="${esc(x.id)}">Edit</button></div></div></article>`;
+    };
+    const group=(key,label,list,markup,initial)=>`<details class="reference-card equipment-group" data-resource-group="${key}" ${(old.has(key)?old.get(key):initial)?'open':''}><summary><strong>${esc(label)} (${list.length})</strong></summary>${list.length?list.map(markup).join(''):'<p class="muted small">No recorded items.</p>'}</details>`;
+    const consumables=items.filter(x=>x.category==='Consumable');
+    const worn=items.filter(x=>x.equipped&&x.charges===null);
+    holder.innerHTML=groups.map(([key,label])=>group(key,label,charged.filter(x=>itemResourceKind(x)===key),card,key==='daily')).join('')+
+      group('consumables','Consumables',consumables,x=>`<article class="sheet-item"><div><strong>${esc(x.name)}</strong><p>${esc(x.qty)} remaining</p><p class="muted small">${esc(x.location)}</p></div><div class="sheet-item-actions"><button type="button" data-sheet-action="use-item" data-id="${esc(x.id)}">Use 1</button><button type="button" data-sheet-action="edit-item" data-id="${esc(x.id)}">Edit</button></div></article>`,false)+
+      group('equipped','Equipped passive gear',worn,x=>`<article class="sheet-item"><div><strong>${esc(x.name)}</strong><p class="muted small">${esc(x.location)}</p>${x.notes?`<details><summary>Properties</summary><p class="muted small">${esc(x.notes)}</p></details>`:''}</div><button type="button" class="btn btn-outline" data-sheet-action="edit-item" data-id="${esc(x.id)}">Edit</button></article>`,false);
+    $('equipment-resource-summary').textContent=charged.length+' charged items · '+charged.filter(x=>itemResourceKind(x)==='daily').length+' daily rechargeable · '+consumables.length+' consumable entries · '+worn.length+' passive equipped items';
+  }
   function renderInventory(){
     const sh=sheet(),c=sh.currency;
+    renderEquipmentResources();
     for(const [id,key] of [['sheet-pp','pp'],['sheet-gp','gp'],['sheet-sp','sp'],['sheet-cp','cp'],['sheet-treasury','fortressTreasuryGp']]){
       $(id).value=c[key];
     }
@@ -246,11 +282,11 @@
   function render(){
     if(!sheet())return;
     for(const button of document.querySelectorAll('[data-sheet-tab]'))button.classList.toggle('active',button.dataset.sheetTab===tab);
-    for(const key of ['overview','inventory','feats','audit'])$('sheet-'+key).hidden=tab!==key;
+    for(const key of ['overview','feats','audit'])$('sheet-'+key).hidden=tab!==key;
     renderIdentity();renderDemilich();renderLevel20();renderCombat();profileFields();renderInventory();renderFeats();renderAudit();
   }
   function setTab(name){
-    if(!['overview','inventory','feats','audit'].includes(name))return;
+    if(!['overview','feats','audit'].includes(name))return;
     tab=name;render();
   }
 
@@ -270,6 +306,7 @@
       field('sf-value','Last known total value (gp; optional)',x.valueGp,'number','min="0" step="0.01"'),
       field('sf-charges','Current charges (optional)',x.charges,'number','min="0"'),
       field('sf-maxcharges','Maximum charges (optional)',x.maxCharges,'number','min="0"'),
+      `<label>Resource recharge<select id="sf-recharge">${[['auto','Automatic classification'],['daily','Daily recharge'],['finite','Finite charges'],['manual','Manual only']].map(([v,n])=>`<option value="${v}" ${(x.recharge||'auto')===v?'selected':''}>${n}</option>`).join('')}</select></label>`,
       field('sf-certainty','Ledger source (recorded, recent-session, unverified)',x.certainty),
       `<label class="sheet-toggle-field"><input type="checkbox" id="sf-equipped" ${x.equipped?'checked':''}> Equipped / worn</label>`,
       area('sf-notes','Description, special rules or provenance',x.notes,4)
@@ -316,6 +353,7 @@
         item.valueGp=readMaybe('sf-value');
         item.charges=readMaybe('sf-charges');
         item.maxCharges=readMaybe('sf-maxcharges');
+        item.recharge=['daily','finite','manual'].includes(val('sf-recharge'))?val('sf-recharge'):'auto';
         item.certainty=val('sf-certainty').trim()||'user';
         item.equipped=$('sf-equipped').checked;
       }else{
@@ -399,8 +437,10 @@
     if(action==='edit-item')return openEditor('item',id);
     if(action==='edit-feat')return openEditor('feat',id);
     if(action==='edit-feature')return openEditor('feature',id);
-    if(['use-charge','use-item','spend-use','restore-use'].includes(action))save(sh=>{
-      if(action==='use-charge'){const x=sh.inventory.find(x=>x.id===id);if(x&&x.charges!==null)x.charges=Math.max(0,x.charges-1);}
+    if(action==='reset-daily-items'){if(confirm('Refresh daily-recharging equipment? This does not restore spell slots, finite charges or consumables.'))save(sh=>refreshDailyEquipment(sh.inventory));return;}
+    if(['use-charge','restore-charge','use-item','spend-use','restore-use'].includes(action))save(sh=>{
+      if(action==='use-charge'){const x=sh.inventory.find(x=>x.id===id);applyResourceSpend(x,Number(b.dataset.cost||1));}
+      if(action==='restore-charge'){const x=sh.inventory.find(x=>x.id===id);if(x&&x.charges!==null&&Number.isFinite(x.maxCharges)&&x.charges<x.maxCharges)x.charges=Math.min(x.maxCharges,x.charges+1);}
       if(action==='use-item'){const x=sh.inventory.find(x=>x.id===id);if(x)x.qty=Math.max(0,x.qty-1);}
       if(action==='spend-use'||action==='restore-use'){
         const x=sh[kind]?.find(x=>x.id===id);
