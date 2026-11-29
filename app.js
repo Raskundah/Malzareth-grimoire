@@ -3,7 +3,7 @@
   'use strict';
   const STORAGE_KEY = 'ashen-crown-grimoire-v1';
   const MAX_LEVEL = 9;
-  const DATA_VERSION = 26;
+  const DATA_VERSION = 27;
   const PREFIGHT_NAMES = ['Mirror Image','Heroics','Wall of Stone','Greater Blink','Dimension Jumper','Disintegrate','Planar Binding','Freezing Fog'];
   const LEVEL13_NAMES = ['Waves of Exhaustion','Greater Teleport','Sword of Darkness'];
   const LEVEL19_CATALOG = ['Plague of Undead','Gate'];
@@ -105,6 +105,48 @@
       tags:Array.isArray(s?.tags)?(spellTagger?.normalise(s.tags)||s.tags.slice(0,16)):(spellTagger?.tagsFor(s)||[])
     };
   };
+  // Confirmed campaign advancement, 29 November 2026. Exact checkpoint guard.
+  function advanceConfirmed22(sheet,skillOverrides){
+    const id=sheet?.identity,c=sheet?.combat;
+    if(!id||!c||id.demilichRules!==true||Number(id.characterLevel)!==21||
+       !/^Wizard 5\s*\/\s*Master Specialist 10\s*\/\s*Abjurant Champion 5\s*\/\s*Factotum 1$/i.test(id.characterClass))return false;
+    const changes=[['concentration',23,25],['spellcraft',24,25],['knowledge-arcana',24,25],['truespeak',21,25],['knowledge-planes',20,25],['use-magic-device',4,13]];
+    const conflict=c.maxHP!==180||changes.some(([k,before])=>Number(skillOverrides[k]?.ranks??(k==='use-magic-device'?4:NaN))!==before);
+    if(conflict){
+      const note='Level 22 approved but automatic advancement blocked: HP or skill ranks differ from the verified level-21 checkpoint. Reconcile manually before adding the 8 HP and 22 approved skill points.';
+      if(!sheet.audit.includes(note))sheet.audit.unshift(note);
+      return false;
+    }
+    id.characterLevel=22;id.characterClass='Wizard 5 / Master Specialist 10 / Abjurant Champion 5 / Factotum 2';
+    id.xp=Math.max(Number(id.xp)||0,245925);id.xpNext=253000;
+    id.xpNote='Level 22 confirmed. Gloom award: 220,725 + 25,200 = 245,925 XP; any higher local XP retained. Level 23 threshold 253,000.';
+    c.maxHP+=8;if(c.currentHP>0)c.currentHP+=8;
+    c.actionPoints=16;c.actionNote='16 action points refreshed at confirmed level 22; spend during play, not refreshed by rest.';
+    for(const [k,before,after] of changes)skillOverrides[k]={...(skillOverrides[k]||{}),ranks:after,extra:skillOverrides[k]?.extra??0};
+    const update=(id,name,category,effect,usesPerDay=null)=>{
+      const x=sheet.features.find(f=>f.id===id);
+      if(x){x.name=name;x.category=category;x.effect=effect;}
+      else sheet.features.push({id,name,category,effect,usesPerDay,usedToday:0,notes:''});
+    };
+    update('factotum-inspiration','Inspiration','Factotum 2','3 inspiration points per encounter. Separate from action points; refresh each encounter.');
+    update('factotum-knowledge','Cunning Knowledge','Factotum 2','Spend 1 inspiration point on a skill in which you have at least 1 rank: +2 on the check, once per skill per day.');
+    update('factotum-insight','Cunning Insight','Factotum 2','Spend 1 inspiration before an attack, damage or save roll: competence bonus equal to current INT modifier (+19 at INT 48). Net +18 where Pale Green Prism +1 competence already applies. Not a caster-level check bonus.');
+    update('factotum-arcane-dilettante','Arcane Dilettante (Sp)','Factotum 2','Choose one sorcerer/wizard cantrip at the start of the day; spend 1 inspiration to use it once that day. Base CL 2; save DC 10 + spell level + INT modifier. Separate from wizard spell slots; daily spell choice not yet selected.',1);
+    const prof=sheet.features.find(f=>f.id==='factotum-proficiencies');if(prof)prof.category='Factotum 2';
+    for(const f of sheet.features){
+      if(f.id==='undead')f.effect=f.effect.replace(/21d12 HD \(180 maximum HP\)/,'22d12 HD (188 maximum HP)').replace(/20d12 HD \(20th d12 HP roll pending\)/,'22d12 HD (188 maximum HP)');
+      if(['lich-paralysis','demi-trap-soul','demi-slas'].includes(f.id))f.effect=f.effect.replace(/\(currently 44\)/g,'(currently 45)');
+      if(f.id==='demi-movement')f.effect=f.effect.replace(/\+21 insight AC and touch attacks at 21 HD/g,'+22 insight AC and touch attacks at 22 HD');
+      if(f.id==='demi-slas')f.effect=f.effect.replace('Magic immunity interactions unresolved.','Self-cast and willingly accepted beneficial magic permitted by campaign ruling; other immunities remain.');
+      if(f.id==='lich-defenses')f.effect=f.effect.replace('Beneficial magic interaction not yet adjudicated.','Self-cast and willingly accepted beneficial magic permitted; other immunities remain.');
+    }
+    c.defencesNotes=c.defencesNotes.replace('Beneficial magic interaction not yet adjudicated.','Self-cast and willingly accepted beneficial magic permitted; other immunities remain.');
+    const tenacious=sheet.feats.find(f=>f.id==='demi-tenacious'||/^Tenacious Magic$/i.test(f.name));
+    if(tenacious){tenacious.name='Tenacious Magic (Necrotic Tumor)';tenacious.effect='Selected spell: Necrotic Tumor. If dispelled, it is suppressed for 1d4 rounds instead of ending; suppression does not count against duration. Other ways of removing the effect still apply.';}
+    const note='Confirmed level 22: Factotum 2; d12=8; maximum HP 188; 22 skill points allocated (Concentration 25, Spellcraft 25, Arcana 25, Truespeak 25, Planes 25, UMD 13); epic saves +1, epic attack unchanged. XP 245,925 after Gloom. Tenacious Magic: Necrotic Tumor; beneficial magic ruling accepted. Gloom soul captured (1/8 at encounter); current daily counter left untouched. Treasury and preparation data preserved.';
+    sheet.audit.unshift(note);
+    return true;
+  }
   const normalizeData = (input) => {
     if(!input || !Array.isArray(input.spells) || !Array.isArray(input.prepared)) throw new Error('Not a valid grimoire backup.');
     if(input.spells.length>2500 || input.prepared.length>1000) throw new Error('Backup is too large.');
@@ -684,6 +726,7 @@
     }
     const intTomeMigration=(input.intTomeRevision||0)<1;
     if(intTomeMigration&&spellcastingLevel===20){if(intelligence===35||intelligence===40)intelligence=38;else if(intelligence===34&&sheet?.identity.characterLevel>=20)intelligence=38;if(autoSlots)slots.splice(0,slots.length,...calcSlots(intelligence,spellcastingLevel).totals);if(sheet?.inventory){sheet.inventory=sheet.inventory.filter(x=>!/^Tome of Clear Thought\s*\+5(?:\s*\(.*\))?$/i.test(String(x.name||'')));const headband=sheet.inventory.find(x=>x.id==='headband-intellect-6');if(headband)headband.notes='+6 enhancement. Campaign base Intelligence 27 +5 inherent (replaces +2) =32; equipped 38. Does not add skill points.';}}
+    advanceConfirmed22(sheet,skillOverrides);
     const damagePresets=(Array.isArray(input.damagePresets)?input.damagePresets:[]).slice(0,40)
       .filter(x=>x&&typeof x==='object')
       .map(x=>({
@@ -705,7 +748,7 @@
       if (!raw) return stateFactory();
       const previous = JSON.parse(raw);
       const next = normalizeData(previous);
-      if ((Number(previous.version) || 1) < next.version || (previous.intTomeRevision||0)<1 || (next.sheet?.identity?.demilichRules===true && previous.sheet?.identity?.demilichRules!==true)) {
+      if ((Number(previous.version) || 1) < next.version || (previous.intTomeRevision||0)<1 || (next.sheet?.identity?.demilichRules===true && previous.sheet?.identity?.demilichRules!==true) || (next.sheet?.identity?.characterLevel===22 && previous.sheet?.identity?.characterLevel===21)) {
         // Persist the migration once so intentional later deletions are kept.
         try { localStorage.setItem(STORAGE_KEY+((previous.intTomeRevision||0)<1?'-pre-int-tome-v1-backup':'-pre-v'+next.version+'-backup'), raw); localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); }
         catch(e) { console.warn('Unable to persist grimoire migration', e); }
@@ -1088,7 +1131,7 @@
       status.textContent=ready+' ready · '+cast+' cast · '+free+' free L'+level+' slot'+(free===1?'':'s');
     }
     const version=document.getElementById('buff-guide-version');
-    if(version)version.textContent='v46 · '+rows.length+' buff entries · '+matched+' matched to your spellbook';
+    if(version)version.textContent='v47 · '+rows.length+' buff entries · '+matched+' matched to your spellbook';
   }
   function render(){updateStats();renderLibrary();renderPrep();renderCogitation();renderSlotControls();renderPresets();renderBuffGuide();window.refreshGrimoireSkills?.();window.refreshGrimoireSheet?.();window.refreshCombatRolls?.();}
   function setView(name){
