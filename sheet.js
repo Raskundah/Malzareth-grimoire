@@ -23,25 +23,26 @@
   function calcCombat(){
     const s=get(),c=sheet().combat,a=s.abilities;
     const dex=mod(a.DEX),wis=mod(a.WIS),str=mod(a.STR),cha=mod(a.CHA);
+    const hd=whole(sheet().identity.characterLevel,12,1,99),demi=sheet().identity.demilichRules===true,size=demi?4:0,insight=demi?hd:0;
     const epicAttack=Math.max(0,Math.ceil((sheet().identity.characterLevel-20)/2)),epicSave=Math.max(0,Math.floor((sheet().identity.characterLevel-20)/2));
     const haste=c.buffs.haste?1:0,mage=c.buffs.greaterMageArmor?Math.max(0,6-(Number(c.armorMisc)||0)):0,
       shield=c.buffs.shield?4+Math.max(0,Math.min(5,whole(sheet().identity.characterLevel,18)-15)):0;
     const ac=10+dex+c.naturalArmor+c.enhanceNatural+c.deflection+
-      c.armorMisc+c.shieldMisc+haste+mage+shield;
-    const touch=10+dex+c.deflection+haste;
+      c.armorMisc+c.shieldMisc+haste+mage+shield+size+insight;
+    const touch=10+dex+c.deflection+haste+size+insight;
     const flat=10+c.naturalArmor+c.enhanceNatural+c.deflection+
-      c.armorMisc+c.shieldMisc+mage+shield;
+      c.armorMisc+c.shieldMisc+mage+shield+size+insight;
     const saves={
       fort:c.baseSaves.fort+c.saveResistance+c.saveMisc.fort+epicSave,
       ref:c.baseSaves.ref+dex+c.saveResistance+c.saveMisc.ref+haste+epicSave,
       will:c.baseSaves.will+wis+c.saveResistance+c.saveMisc.will+epicSave
     };
-    const hd=whole(sheet().identity.characterLevel,12,1,99);
-    return {ac,touch,flat,saves,
-      initiative:dex+c.initiativeMisc,melee:c.bab+epicAttack+str+c.attackMisc+haste,
-      ranged:c.bab+epicAttack+dex+c.attackMisc+haste,grapple:c.bab+epicAttack+str,
-      speedFt:haste?Math.min(2*c.speedFt,c.speedFt+30):c.speedFt,
-      lichDC:10+Math.floor(hd/2)+cha,haste,mage,shield};
+    const speed=demi?180:c.speedFt;
+    return {ac,touch,flat,saves,demi,size,insight,
+      initiative:dex+c.initiativeMisc,melee:c.bab+epicAttack+str+c.attackMisc+haste+size+insight,
+      ranged:c.bab+epicAttack+dex+c.attackMisc+haste+size+insight,grapple:c.bab+epicAttack+str+(demi?-12:0),
+      speedFt:haste?Math.min(2*speed,speed+30):speed,
+      lichDC:10+(demi?hd:Math.floor(hd/2))+cha,fearDC:demi?14+cha:10+Math.floor(hd/2)+cha,haste,mage,shield};
   }
   function stat(label,value,note=''){
     return `<div class="sheet-stat"><small>${esc(label)}</small><strong>${esc(value)}</strong>${note?`<span>${esc(note)}</span>`:''}</div>`;
@@ -74,6 +75,18 @@
       return stat(name,score,signed(mod(score)));
     }).join('');
   }
+  function renderDemilich(){
+    let panel=$('demilich-panel');
+    if(!panel){panel=document.createElement('section');panel.id='demilich-panel';panel.className='settings-card';$('sheet-identity').insertAdjacentElement('afterend',panel);}
+    const s=get(),id=sheet().identity;
+    if(id.demilichRules===true){
+      const x=calcCombat();
+      panel.innerHTML='<p class="eyebrow">EPIC TEMPLATE · ACTIVE</p><h3>Demilich</h3><p class="muted small">Flight, size, insight, touch damage and racial skill adjustments are enabled. Mental scores are your explicitly entered final values; no additional +10 is added. Spell slots, spell DCs and ability modifiers follow those scores.</p><div class="sheet-summary compact">'+stat('Trap / paralysis DC',x.lichDC)+stat('Fear aura DC',x.fearDC)+stat('Insight AC & touch','+'+x.insight)+'</div><p class="muted small">Unresolved: beneficial magic immunity, skull/body symbiosis and Tenacious Magic choice. Equipment bonuses near the phylactery still obey slot limits. Held items require handling; do not assume they work remotely.</p>';
+      return;
+    }
+    panel.innerHTML='<p class="eyebrow">EPIC TEMPLATE · REVIEW</p><h3>Apply demilich form</h3><p class="muted small">This is a controlled, one-time migration. Export a backup first. Enter the confirmed FINAL permanent equipped scores (including the template and any gear, excluding temporary buffs), not a +10 adjustment. Current values shown for reference. This will not advance class levels, change HP or XP, or overwrite spells/preparations.</p><p class="muted small">Reconcile existing manual size, insight and racial skill bonuses before activation; the template calculates these automatically. Current HD: '+esc(id.characterLevel)+'. The campaign demilich checkpoint was 21 HD.</p><form id="demilich-form"><div class="sheet-form-grid">'+field('demi-int','Final INT (current '+s.intelligence+')','','number','min="1" max="99" required')+field('demi-wis','Final WIS (current '+s.abilities.WIS+')','','number','min="1" max="99" required')+field('demi-cha','Final CHA (current '+s.abilities.CHA+')','','number','min="1" max="99" required')+'</div><label><input type="checkbox" id="demi-confirm" required> I have reviewed the final scores and checked that manual combat/skill bonuses do not already include the demilich template.</label><div class="button-row"><button class="btn btn-accent" type="submit" '+(Number(id.characterLevel)<21?'disabled':'')+'>Apply demilich form</button></div></form>'+(Number(id.characterLevel)<21?'<p class="muted small">Reconcile your character level before applying. No change has been made to your saved data.</p>':'');
+    $('demilich-form').onsubmit=e=>{e.preventDefault();if(!$('demi-confirm').checked)return;if(!confirm('Apply the demilich template with these final scores? A local safety copy will be created.'))return;api.applyDemilichForm({INT:$('demi-int').value,WIS:$('demi-wis').value,CHA:$('demi-cha').value});};
+  }
   function renderLevel20(){
     const panel=$('sheet-level20-panel'),s=get(),milestone=s.level20||{};
     panel.hidden=sheet().identity.characterLevel!==20;
@@ -99,16 +112,16 @@
   }
   function renderCombat(){
     const sh=sheet(),c=sh.combat,x=calcCombat(),hp=c.currentHP,temp=c.tempHP;
-    $('sheet-vitals').innerHTML=`<div class="sheet-summary compact">${stat('Current HP',hp,'Max '+c.maxHP)}${stat('Temporary HP',temp)}${stat('Action points',c.actionPoints,'Last reported; verify uses')}${stat('Speed',x.speedFt+' ft.',x.haste?'Haste active':'Base '+c.speedFt+' ft.')}</div>
+    $('sheet-vitals').innerHTML=`<div class="sheet-summary compact">${stat('Current HP',hp,'Max '+c.maxHP)}${stat('Temporary HP',temp)}${stat('Action points',c.actionPoints,'Last reported; verify uses')}${stat(x.demi?'Fly (perfect)':'Speed',x.speedFt+' ft.',x.haste?'Haste active':'Base '+(x.demi?180:c.speedFt)+' ft.')}</div>
       <div class="meter-track sheet-hp-meter"><div class="meter-fill" style="width:${Math.max(0,Math.min(100,c.maxHP?100*hp/c.maxHP:0))}%"></div></div>
       ${hp<=0?'<p class="sheet-warning">At 0 HP, an undead creature is destroyed under standard rules.</p>':''}`;
     $('sheet-temp-hp').value=temp;
     $('sheet-action-points').value=c.actionPoints;
-    $('sheet-defences').innerHTML=`<div class="sheet-summary compact">${stat('Armour Class',x.ac)}${stat('Touch AC',x.touch)}${stat('Flat-footed AC',x.flat)}${stat('Damage Reduction','15/ bludgeoning + magic')}</div>`;
+    $('sheet-defences').innerHTML=`<div class="sheet-summary compact">${stat('Armour Class',x.ac)}${stat('Touch AC',x.touch)}${stat('Flat-footed AC',x.flat)}${stat('Damage Reduction',x.demi?'15/epic AND bludgeoning':'15/ bludgeoning + magic')}</div>${x.demi?`<p class="muted small">Demilich: +${x.size} size and +${x.insight} insight to AC (normal, touch and flat-footed). Insight bonuses do not stack; remove any manually duplicated insight/size adjustments.</p>`:''}`;
     for(const [key,val] of Object.entries(c.buffs))document.querySelectorAll('[data-sheet-buff="'+key+'"]').forEach(el=>el.checked=val);
-    $('sheet-attacks').innerHTML=`<div class="sheet-summary compact">${stat('Initiative',signed(x.initiative))}${stat('Base BAB',signed(c.bab),'Epic attack '+signed(Math.max(0,Math.ceil((sheet().identity.characterLevel-20)/2))))}${stat('Melee touch',signed(x.melee))}${stat('Ranged touch',signed(x.ranged))}${stat('Grapple',signed(x.grapple))}${stat('Lich ability DC',x.lichDC)}</div>
+    $('sheet-attacks').innerHTML=`<div class="sheet-summary compact">${stat('Initiative',signed(x.initiative))}${stat('Base BAB',signed(c.bab),'Epic attack '+signed(Math.max(0,Math.ceil((sheet().identity.characterLevel-20)/2))))}${stat('Melee touch',signed(x.melee))}${stat('Ranged touch',signed(x.ranged))}${stat('Grapple',signed(x.grapple))}${stat(x.demi?'Soul / paralysis / SLA DC':'Lich ability DC',x.lichDC)}</div>
       <div class="sheet-summary compact">${stat('Fortitude',signed(x.saves.fort))}${stat('Reflex',signed(x.saves.ref))}${stat('Will',signed(x.saves.will))}</div>
-      <p class="muted small">Negative energy touch: 1d8+5; Will DC ${x.lichDC} halves. Paralysing touch: Fort DC ${x.lichDC}. Fear aura: Will DC ${x.lichDC} (targets below 5 HD).</p>
+      <p class="muted small">${x.demi?`Negative energy skull touch: 10d6+20, no damage save; paralysis Fort DC ${x.lichDC}. Trap the Soul and SLA saves DC ${x.lichDC}. Fear aura Will DC ${x.fearDC} (targets below 5 HD). Touch rolls include +${x.size} size and +${x.insight} insight; grapple includes −12 size.`:`Negative energy touch: 1d8+5; Will DC ${x.lichDC} halves. Paralysing touch: Fort DC ${x.lichDC}. Fear aura: Will DC ${x.lichDC} (targets below 5 HD).`}</p>
       ${x.haste?'<p class="muted small">Haste active: +1 attack rolls, +1 Reflex, +1 dodge AC, +30 ft speed (max double); one extra attack with a weapon on full attack, not an extra spell.</p>':''}
       <p class="muted small">${esc(c.attackNotes)}</p>`;
     $('sheet-special-defences').innerHTML=`<p class="muted small">${esc(c.defencesNotes)}</p>
@@ -229,7 +242,7 @@
     if(!sheet())return;
     for(const button of document.querySelectorAll('[data-sheet-tab]'))button.classList.toggle('active',button.dataset.sheetTab===tab);
     for(const key of ['overview','inventory','feats','audit'])$('sheet-'+key).hidden=tab!==key;
-    renderIdentity();renderLevel20();renderCombat();profileFields();renderInventory();renderFeats();renderAudit();
+    renderIdentity();renderDemilich();renderLevel20();renderCombat();profileFields();renderInventory();renderFeats();renderAudit();
   }
   function setTab(name){
     if(!['overview','inventory','feats','audit'].includes(name))return;
