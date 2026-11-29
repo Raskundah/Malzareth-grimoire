@@ -1059,7 +1059,24 @@
     }else $('#slot-breakdown').textContent='Slot calculation is unavailable offline; manual totals are retained.';
     $('#slot-controls').innerHTML=state.slots.map((n,l)=>`<label class="slot-control">${l===0?'Cantrip':`Level ${l}`}<input type="number" min="0" max="50" step="1" value="${n}" data-slot-level="${l}" aria-label="Daily slots for ${esc(labelLevel(l))}"></label>`).join('');
   }
-  function render(){updateStats();renderLibrary();renderPrep();renderCogitation();renderSlotControls();renderPresets();window.refreshGrimoireSkills?.();window.refreshGrimoireSheet?.();window.refreshCombatRolls?.();}
+  function renderBuffGuide(){
+    const canonical=name=>String(name??'').trim().toLowerCase().replace(/\s+/g,' ');
+    for(const row of document.querySelectorAll('#demilich-buff-guide [data-buff-name]')){
+      const level=Number(row.dataset.buffLevel);
+      const spell=state.spells.find(s=>Number(s.level)===level&&canonical(s.name)===canonical(row.dataset.buffName));
+      const button=row.querySelector('[data-buff-prepare]'),status=row.querySelector('[data-buff-status]');
+      if(!button||!status)continue;
+      if(!spell){button.disabled=true;delete button.dataset.id;status.textContent='Not in your current spellbook';button.title='Add or learn the spell first';continue;}
+      const copies=state.prepared.filter(p=>p.spellId===spell.id);
+      const ready=copies.filter(p=>!p.used).length,cast=copies.length-ready;
+      const free=Math.max(0,prepLimit(level)-currentCount(level));
+      button.dataset.id=spell.id;
+      button.disabled=free===0;
+      button.title=free===0?'No free preparation slots at this level':'Prepare one copy of '+spell.name;
+      status.textContent=ready+' ready · '+cast+' cast · '+free+' free L'+level+' slot'+(free===1?'':'s');
+    }
+  }
+  function render(){updateStats();renderLibrary();renderPrep();renderCogitation();renderSlotControls();renderPresets();renderBuffGuide();window.refreshGrimoireSkills?.();window.refreshGrimoireSheet?.();window.refreshCombatRolls?.();}
   function setView(name){
     if(!['library','prepared','dice','journal','character'].includes(name))return;
     view=name;
