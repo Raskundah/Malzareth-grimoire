@@ -88,6 +88,31 @@
     const log=Array.isArray(x.history)?x.history.filter(v=>v&&['insight','knowledge','dilettante','manual','defense'].includes(v.kind)).slice(-30).map(v=>({kind:v.kind,key:String(v.key||'').slice(0,100),label:String(v.label||'').slice(0,160)})):[];
     return {spent:Math.max(0,Math.min(3,Math.trunc(Number(x.spent)||0))),knowledgeUsed:used,cantrip:choices,history:log};
   }
+  // Active effects are overlays, never edits to permanent ability scores or slots.
+  function activeBuffStats(s){
+    const c=s.sheet?.combat||{},b=c.buffs||{},id=s.sheet?.identity||{};
+    const ab={...s.abilities,INT:Number(s.intelligence)||10},base={...ab};
+    const abjurant=Number(String(id.characterClass||'').match(/Abjurant Champion\s+(\d+)/i)?.[1]||0);
+    const necro=!!b.necroticEmpowerment,asc=!!b.arcaneAscendancy;
+    // Recorded permanent equipped ability bonuses are +6; enhancement bonuses do not stack.
+    if(necro){ab.DEX+=2;ab.WIS+=2;}
+    ab.INT+=Math.max(necro?2:0,asc?6:0);
+    const armorBase=Number(c.armorMisc)||0,shieldBase=Number(c.shieldMisc)||0,naturalBase=Number(c.naturalArmor)||0;
+    const armor=Math.max(armorBase,b.greaterMageArmor?6:0,b.vhaneArmour?20:0)-armorBase;
+    const shield=Math.max(shieldBase,b.shield?4+abjurant:0)-shieldBase;
+    const natural=Math.max(naturalBase,necro?8:0)-naturalBase;
+    const haste=b.haste||b.blindingSpeed?1:0;
+    const luck=Math.max(b.prayer?1:0,b.recitation?2:0,b.recitationSameFaith?3:0);
+    const acLuck=Math.max(b.recitation?2:0,b.recitationSameFaith?3:0);
+    const ms=Number(String(id.characterClass||'').match(/Master Specialist\s+(\d+)/i)?.[1]||0);
+    const allSaves=luck+(b.minorEsoterica?ms:0);
+    const fort=allSaves+(necro?4:0); // +5 competence replaces the recorded +1 Pale Green Prism.
+    const ref=allSaves+haste+(b.foresight?2:0);
+    const will=allSaves;
+    const insightAC=b.foresight&&!id.demilichRules?Math.max(0,2-1):0; // baseline pre-template +1 insight
+    const cl=(Number(s.spellcastingLevel)||20)+1+(b.deathKnell?1:0);
+    return {ab,base,armor,shield,natural,haste,acLuck,insightAC,attack:haste+luck,fort,ref,will,skillLuck:b.prayer?1:0,initiative:b.nerveskitter?5:0,foresight:!!b.foresight,cl,necroCL:cl+3,srCheck:b.assaySR?10:0,necro,asc};
+  }
   const stateFactory = () => {
     const spells = structuredClone(defaults).map(s=>({...s,tags:spellTagger?.tagsFor(s)||[]}));
     const prepared = [];
@@ -800,6 +825,7 @@
   // Shared, local-only state interface for the Dice tab's skill checks.
   window.GRIMOIRE = {
     getState:()=>state,
+    activeBuffStats:()=>activeBuffStats(state),
     applyDemilichForm(scores){
       // Explicit activation only. Never infer the final mental scores from a stale backup.
       if(!state.sheet||state.sheet.identity.demilichRules)return false;
@@ -902,7 +928,7 @@
       persist();window.refreshCombatRolls?.();
     }
   };
-  const dcFor = (level,school) => 10 + Number(level) + Math.floor((state.intelligence-10)/2) + (school==='Necromancy'?state.necroBonus:0);
+  const dcFor = (level,school) => 10 + Number(level) + Math.floor((activeBuffStats(state).ab.INT-10)/2) + (school==='Necromancy'?state.necroBonus:0);
   let levelFilter='all';
   const LIBRARY_PAGE_SIZE=40;
   let libraryLimit=LIBRARY_PAGE_SIZE;
@@ -932,11 +958,11 @@
     const selectedLevel = levelFilter==='all' ? 6 : Number(levelFilter);
     $('#stat-dc').textContent=dcFor(selectedLevel,'Necromancy');
     $('#stat-dc-label').textContent=`Level ${selectedLevel} · Necromancy`;
-    $('#hero-int').textContent=state.intelligence;
+    $('#hero-int').textContent=activeBuffStats(state).ab.INT;
     if($('#hero-class'))$('#hero-class').textContent=state.sheet?.identity.characterClass||'Wizard 5 / Master Specialist 10 / Abjurant Champion 3';
-    if($('#hero-cl'))$('#hero-cl').textContent=state.spellcastingLevel+1;
+    if($('#hero-cl'))$('#hero-cl').textContent=activeBuffStats(state).cl;
     if($('#hero-necro'))$('#hero-necro').textContent=state.spellcastingLevel+3;
-    const baseDC=10+Math.floor((state.intelligence-10)/2);
+    const baseDC=10+Math.floor((activeBuffStats(state).ab.INT-10)/2);
     $('#standard-dc-formula').textContent=`${baseDC} + level`;
     $('#necro-dc-formula').textContent=`${baseDC+state.necroBonus} + level`;
   }
@@ -980,7 +1006,7 @@
         ['Target / area / effect',s.target],['Duration',s.duration],['Saving throw',s.save],['Spell resistance',s.sr]];
       const mechanicsHTML=mechanics.map(([label,value])=>'<div><dt>'+esc(label)+'</dt><dd class="'+(value?'':'not-verified')+'">'+esc(value||'Not yet verified')+'</dd></div>').join('');
       const rolled=spellReference?.rollFor(s,{
-        casterLevel:state.spellcastingLevel+1,necroLevel:state.spellcastingLevel+4
+        casterLevel:activeBuffStats(state).cl,necroLevel:activeBuffStats(state).necroCL
       });
       return `<article class="spell-card">
         <div class="spell-top"><span class="spell-level" title="${esc(labelLevel(s.level))}">${s.level}</span><div class="spell-head"><h3>${esc(s.name)}</h3><div class="spell-tags">${s.school?`<span class="tag ${s.school==='Necromancy'?'necro':''}">${esc(s.school)}</span>`:'<span class="tag">School unverified</span>'}${s.status==='cyst'?'<span class="tag cyst">Mother Cyst</span>':''}<span class="tag spell-dc" title="Saving throw DC, if applicable">DC ${dcFor(s.level,s.school)}</span></div></div></div>
@@ -1173,7 +1199,7 @@
       status.textContent=ready+' ready · '+cast+' cast · '+free+' free L'+level+' slot'+(free===1?'':'s');
     }
     const version=document.getElementById(versionId);
-    if(version)version.textContent='v50 · '+rows.length+' '+label+' · '+matched+' matched to your spellbook';
+    if(version)version.textContent='v51 · '+rows.length+' '+label+' · '+matched+' matched to your spellbook';
   }
 
   const DEMI_ATWILL={"alter-self":"Alter Self","astral-projection":"Astral Projection","create-undead":"Create Undead","create-greater-undead":"Create Greater Undead","death-knell":"Death Knell","enervation":"Enervation","greater-dispel":"Greater Dispel Magic","harm":"Harm","summon-1":"Summon Monster I","summon-2":"Summon Monster II","summon-3":"Summon Monster III","summon-4":"Summon Monster IV","summon-5":"Summon Monster V","summon-6":"Summon Monster VI","summon-7":"Summon Monster VII","summon-8":"Summon Monster VIII","summon-9":"Summon Monster IX","telekinesis":"Telekinesis","weird":"Weird","skull-touch":"Skull touch"};
@@ -1226,7 +1252,7 @@
     const f=state.factotum||(state.factotum=normalizeFactotum(null));
     const daily=state.sheet?.features?.find(x=>x.id==='factotum-arcane-dilettante')||null;
     const skills=FACTOTUM_SKILLS.map(([id,name,base])=>({id,name,ranks:Number(state.skillOverrides?.[id]?.ranks??base)})).filter(s=>s.ranks>=1).sort((a,b)=>a.name.localeCompare(b.name));
-    return {f,level,active,limit,left:Math.max(0,limit-f.spent),daily,skills,intMod:Math.floor((Number(state.intelligence)-10)/2)};
+    return {f,level,active,limit,left:Math.max(0,limit-f.spent),daily,skills,intMod:Math.floor((activeBuffStats(state).ab.INT-10)/2)};
   }
   function factotumSpend(kind,key=''){
     const {f,active,level,left,daily,skills,intMod}=factotumInfo();
@@ -1433,7 +1459,7 @@
     else if(action==='roll-effect'){
       const spell=state.spells.find(s=>s.id===id);
       const effect=spellReference?.rollFor(spell,{
-        casterLevel:state.spellcastingLevel+1,necroLevel:state.spellcastingLevel+4
+        casterLevel:activeBuffStats(state).cl,necroLevel:activeBuffStats(state).necroCL
       });
       if(!effect)return;
       setView('dice');
