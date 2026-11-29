@@ -216,6 +216,7 @@ function normalize(input){
  for(const k of ['name','title','campaign','era','race','characterClass','alignment','origin','size','languages','description','deity','playerNotes','xpNote'])
    original.identity[k]=str(id[k],original.identity[k],k==='playerNotes'?2000:450);
  for(const k of ['characterLevel','xp','xpNext'])original.identity[k]=n(id[k],original.identity[k],0,999999999);
+ original.identity.demilichRules=id.demilichRules===true;
  for(const k of ['maxHP','currentHP','tempHP','speedFt','bab','naturalArmor','enhanceNatural','deflection','armorMisc','shieldMisc','saveResistance','initiativeMisc','attackMisc','actionPoints'])
    original.combat[k]=n(c[k],original.combat[k],k==='currentHP'?-999:-200,100000);
  for(const k of ['damageNotes','conditions','attackNotes','defencesNotes','actionNote'])original.combat[k]=str(c[k],original.combat[k],2000);
