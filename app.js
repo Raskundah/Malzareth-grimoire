@@ -1059,6 +1059,14 @@
     }else $('#slot-breakdown').textContent='Slot calculation is unavailable offline; manual totals are retained.';
     $('#slot-controls').innerHTML=state.slots.map((n,l)=>`<label class="slot-control">${l===0?'Cantrip':`Level ${l}`}<input type="number" min="0" max="50" step="1" value="${n}" data-slot-level="${l}" aria-label="Daily slots for ${esc(labelLevel(l))}"></label>`).join('');
   }
+  function castBuff(spellId){
+    const spell=state.spells.find(s=>s.id===spellId);
+    const entry=spell&&state.prepared.find(p=>p.spellId===spellId&&!p.used);
+    if(!entry){toast('No uncast prepared copies of this spell.');return false;}
+    entry.used=true;
+    persist();render();toast(spell.name+' cast.');
+    return true;
+  }
   function renderBuffGuide(){
     const canonical=name=>String(name??'').trim().toLowerCase().replace(/\s+/g,' ');
     const rows=document.querySelectorAll('#demilich-buff-guide [data-buff-name]');
@@ -1066,9 +1074,9 @@
     for(const row of rows){
       const level=Number(row.dataset.buffLevel);
       const spell=state.spells.find(s=>Number(s.level)===level&&canonical(s.name)===canonical(row.dataset.buffName));
-      const button=row.querySelector('[data-buff-prepare]'),status=row.querySelector('[data-buff-status]');
+      const button=row.querySelector('[data-buff-prepare]'),castButton=row.querySelector('[data-buff-cast]'),status=row.querySelector('[data-buff-status]');
       if(!button||!status)continue;
-      if(!spell){button.disabled=true;delete button.dataset.id;status.textContent='Not in your current spellbook';button.title='Add or learn the spell first';continue;}
+      if(!spell){button.disabled=true;delete button.dataset.id;if(castButton){castButton.disabled=true;delete castButton.dataset.id;castButton.title='Spell not in your current spellbook';}status.textContent='Not in your current spellbook';button.title='Add or learn the spell first';continue;}
       matched++;
       const copies=state.prepared.filter(p=>p.spellId===spell.id);
       const ready=copies.filter(p=>!p.used).length,cast=copies.length-ready;
@@ -1076,10 +1084,11 @@
       button.dataset.id=spell.id;
       button.disabled=free===0;
       button.title=free===0?'No free preparation slots at this level':'Prepare one copy of '+spell.name;
+      if(castButton){castButton.dataset.id=spell.id;castButton.disabled=ready===0;castButton.title=ready===0?'No uncast prepared copies':'Cast one prepared copy of '+spell.name;castButton.textContent=ready>0?'Cast ('+ready+')':'Cast';}
       status.textContent=ready+' ready · '+cast+' cast · '+free+' free L'+level+' slot'+(free===1?'':'s');
     }
     const version=document.getElementById('buff-guide-version');
-    if(version)version.textContent='v45 · '+rows.length+' preparation controls · '+matched+' matched to your spellbook';
+    if(version)version.textContent='v46 · '+rows.length+' buff entries · '+matched+' matched to your spellbook';
   }
   function render(){updateStats();renderLibrary();renderPrep();renderCogitation();renderSlotControls();renderPresets();renderBuffGuide();window.refreshGrimoireSkills?.();window.refreshGrimoireSheet?.();window.refreshCombatRolls?.();}
   function setView(name){
@@ -1203,6 +1212,7 @@
     else if(action==='edit')openEditor(id);
     else if(action==='favorite'){const s=state.spells.find(s=>s.id===id);if(s){s.favorite=!s.favorite;persist();renderLibrary();}}
     else if(action==='quick-prepare')prepare(id);
+    else if(action==='buff-cast')castBuff(id);
     else if(action==='roll-effect'){
       const spell=state.spells.find(s=>s.id===id);
       const effect=spellReference?.rollFor(spell,{
