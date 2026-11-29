@@ -1,10 +1,10 @@
 /* Network-first while online; cached grimoire remains available offline.
    The old cache-first strategy could indefinitely serve outdated spell lists
    on installed phones even after GitHub Pages had published new files. */
-const CACHE = 'malzareth-grimoire-cache-v41';
+const CACHE = 'malzareth-grimoire-cache-v42';
 const ASSETS = [
-  './','./index.html','./styles.css','./data.js','./bulk-level78.js','./slots.js','./app.js',
-  './manifest.webmanifest','./icons/grimoire.svg','./dice.js','./skills.js','./sheet-data.js','./sheet.js','./spell-reference.js','./spell-details.js','./spell-facts.js','./spell-tags.js','./combat.js','./companions.js'
+  './','./index.html','./styles.css','./data.js','./bulk-level78.js','./slots.js','./app.js','./app.js?v=42',
+  './manifest.webmanifest','./icons/grimoire.svg','./dice.js','./skills.js','./skills.js?v=42','./sheet-data.js','./sheet-data.js?v=42','./sheet.js','./sheet.js?v=42','./spell-reference.js','./spell-details.js','./spell-facts.js','./spell-tags.js','./combat.js','./combat.js?v=42','./companions.js'
 ];
 
 self.addEventListener('install', event => {
@@ -36,7 +36,7 @@ self.addEventListener('fetch', event => {
   event.respondWith((async () => {
     try {
       // Check published files on each online visit, but keep them offline too.
-      const response = await fetch(request, {cache:'no-cache'});
+      const response = await fetch(request, {cache:'no-store'});
       if (response.ok) {
         const copy = response.clone();
         event.waitUntil(caches.open(CACHE).then(cache => cache.put(request, copy)));
