@@ -17,7 +17,9 @@
     if(!c)return 0;
     const ability=kind==='melee'?'STR':'DEX';
     const epic=Math.max(0,Math.ceil(((s.sheet?.identity?.characterLevel||20)-20)/2));
-    const base=c.bab+epic+mod(s.abilities[ability])+c.attackMisc+(c.buffs.haste?1:0);
+    const demi=s.sheet?.identity?.demilichRules===true;
+    const sizeInsight=demi?4+Math.max(1,Math.trunc(Number(s.sheet.identity.characterLevel)||21)):0;
+    const base=c.bab+epic+mod(s.abilities[ability])+c.attackMisc+(c.buffs.haste?1:0)+sizeInsight;
     const situational=Math.max(-100,Math.min(100,Math.trunc(Number($('combat-attack-mod').value)||0)));
     return base+situational+(kind==='melee' && $('combat-spectral-hand').checked?2:0);
   }
@@ -31,7 +33,8 @@
     const out=[];
     const add=(id,label,formula,note='')=>out.push({id,label,formula,note});
     const cha=mod(s.abilities.CHA),lich='1d8'+(cha<0?cha:cha>0?'+'+cha:'');
-    add('lich-touch','Lich damaging touch',lich,'Negative energy to living targets; Will half. Touch attack is separate.');
+    if(s.sheet?.identity?.demilichRules===true)add('lich-touch','Demilich skull touch','10d6+20','Negative energy damage to living targets; no damage save. Separate Fortitude save vs permanent paralysis, DC 10 + HD + CHA modifier. Touch attack is separate.');
+    else add('lich-touch','Lich damaging touch',lich,'Negative energy to living targets; Will half. Touch attack is separate.');
     // Keep this view focused on rolls Malzareth actually makes in play.
     // The old list automatically rendered 14+ obscure spells and stale staff
     // formulas, making routine attacks hard to find.
