@@ -10,7 +10,7 @@
   const sign=n=>n>=0?'+'+n:String(n);
   const mod=n=>Math.floor((Number(n)-10)/2);
   const state=()=>api.getState();
-  const casterContext=()=>({casterLevel:state().spellcastingLevel+1,necroLevel:state().spellcastingLevel+4});
+  const casterContext=()=>{const b=api.activeBuffStats();return {casterLevel:b.cl,necroLevel:b.necroCL};};
   let effects=[];
   function touchBonus(kind){
     const s=state(),c=s.sheet?.combat;
@@ -19,7 +19,7 @@
     const epic=Math.max(0,Math.ceil(((s.sheet?.identity?.characterLevel||20)-20)/2));
     const demi=s.sheet?.identity?.demilichRules===true;
     const sizeInsight=demi?4+Math.max(1,Math.trunc(Number(s.sheet.identity.characterLevel)||21)):0;
-    const base=c.bab+epic+mod(s.abilities[ability])+c.attackMisc+(c.buffs.haste?1:0)+sizeInsight;
+    const b=api.activeBuffStats();const base=c.bab+epic+mod(b.ab[ability])+c.attackMisc+b.attack+sizeInsight;
     const situational=Math.max(-100,Math.min(100,Math.trunc(Number($('combat-attack-mod').value)||0)));
     return base+situational+(kind==='melee' && $('combat-spectral-hand').checked?2:0);
   }
