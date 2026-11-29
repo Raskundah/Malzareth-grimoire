@@ -93,18 +93,23 @@
     if(c && skill.group==='Quick checks'){
       const dex=mod(abilityScore('DEX',s)),wis=mod(abilityScore('WIS',s));
       const haste=c.buffs?.haste?1:0;
+      const epicSave=Math.max(0,Math.floor(((s.sheet?.identity?.characterLevel||20)-20)/2));
       const numbers={
         'initiative':dex+c.initiativeMisc,
-        'fortitude-save':c.baseSaves.fort+c.saveResistance+c.saveMisc.fort,
-        'reflex-save':c.baseSaves.ref+dex+c.saveResistance+c.saveMisc.ref+haste,
-        'will-save':c.baseSaves.will+wis+c.saveResistance+c.saveMisc.will
+        'fortitude-save':c.baseSaves.fort+c.saveResistance+c.saveMisc.fort+epicSave,
+        'reflex-save':c.baseSaves.ref+dex+c.saveResistance+c.saveMisc.ref+haste+epicSave,
+        'will-save':c.baseSaves.will+wis+c.saveResistance+c.saveMisc.will+epicSave
       };
       return {bonus:(numbers[skill.id]??skill.total)+extra,ranks:0,extra,trainedOnly:false,canRoll:true};
     }
     const delta=skill.ability
       ? mod(abilityScore(skill.ability,s))-mod(BASE_ABILITIES[skill.ability])
       : 0;
-    const bonus=skill.total+delta+(ranks-skill.ranks)+extra;
+    // Baseline already includes the lich's +8 racial bonus. Replace with +20, not +28.
+    const demi=s.sheet?.identity?.demilichRules===true;
+    const racial=demi&&['hide','listen','move-silently','search','sense-motive','spot'].includes(skill.id)?12:0;
+    const size=demi&&skill.id==='hide'?12:0;
+    const bonus=skill.total+delta+(ranks-skill.ranks)+extra+racial+size;
     return {bonus,ranks,extra,trainedOnly:!!skill.trainedOnly,canRoll:!skill.trainedOnly||ranks>0};
   }
   function render(){
