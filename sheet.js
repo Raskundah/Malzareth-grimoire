@@ -42,7 +42,7 @@
     };
     const speed=demi?180:c.speedFt;
     return {ac,touch,flat,saves,demi,size,insight,
-      initiative:dex+c.initiativeMisc,melee:c.bab+epicAttack+str+c.attackMisc+haste+size+insight,
+      initiative:dex+c.initiativeMisc+(Number(String(sheet().identity.characterClass||'').match(/\bFactotum\s+(\d+)\b/i)?.[1]||0)>=3?Math.max(0,mod(get().intelligence)):0),melee:c.bab+epicAttack+str+c.attackMisc+haste+size+insight,
       ranged:c.bab+epicAttack+dex+c.attackMisc+haste+size+insight,grapple:c.bab+epicAttack+str+(demi?-12:0),
       speedFt:haste?Math.min(2*speed,speed+30):speed,
       lichDC:10+(demi?hd:Math.floor(hd/2))+cha,fearDC:demi?14+cha:10+Math.floor(hd/2)+cha,haste,mage,shield};
