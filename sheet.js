@@ -41,7 +41,7 @@
     };
     const speed=demi?180:c.speedFt;
     return {ac,touch,flat,saves,demi,size,insight,
-      initiative:dex+c.initiativeMisc+b.initiative+(Number(String(sheet().identity.characterClass||'').match(/\bFactotum\s+(\d+)\b/i)?.[1]||0)>=3?Math.max(0,mod(a.INT)):0),melee:c.bab+epicAttack+str+c.attackMisc+b.attack+size+insight,
+      initiative:api.checkModifiers().total,melee:c.bab+epicAttack+str+c.attackMisc+b.attack+size+insight,
       ranged:c.bab+epicAttack+dex+c.attackMisc+b.attack+size+insight,grapple:c.bab+epicAttack+str+(demi?-12:0),
       speedFt:haste?Math.min(2*speed,speed+30):speed,
       lichDC:10+(demi?hd:Math.floor(hd/2))+cha,fearDC:demi?14+cha:10+Math.floor(hd/2)+cha,haste,mage,shield};
@@ -122,7 +122,8 @@
     $('sheet-defences').innerHTML=`<div class="sheet-summary compact">${stat('Armour Class',x.ac)}${stat('Touch AC',x.touch)}${stat('Flat-footed AC',c.buffs.foresight?'Not flat-footed':x.flat,c.buffs.foresight?'Foresight active':'')}${stat('Damage Reduction',x.demi?'15/epic AND bludgeoning':'15/ bludgeoning + magic')}</div>${x.demi?`<p class="muted small">Demilich: +${x.size} size and +${x.insight} insight to AC (normal, touch and flat-footed). Dusty Rose insight is superseded, and the −1 Vulnerable flaw remains. Remove any manually duplicated insight/size adjustments.</p>`:''}`;
     for(const [key,val] of Object.entries(c.buffs))document.querySelectorAll('[data-sheet-buff="'+key+'"]').forEach(el=>el.checked=val);
     const b=api.activeBuffStats();const summary=$('sheet-active-buff-summary');if(summary){const signedDelta=n=>n>=0?'+'+n:String(n);summary.textContent='Net modifiers: armour '+signedDelta(b.armor)+', shield '+signedDelta(b.shield)+', natural armour '+signedDelta(b.natural)+', dodge '+signedDelta(b.haste)+', AC luck '+signedDelta(b.acLuck)+'. INT '+b.ab.INT+' · DEX '+b.ab.DEX+' · WIS '+b.ab.WIS+' · CL '+b.cl+'/'+b.necroCL+' (Necromancy). '+(b.srCheck?'Assay Spell Resistance: +10 vs chosen target only.':'');}
-    $('sheet-attacks').innerHTML=`<div class="sheet-summary compact">${stat('Initiative',signed(x.initiative))}${stat('Base BAB',signed(c.bab),'Epic attack '+signed(Math.max(0,Math.ceil((sheet().identity.characterLevel-20)/2))))}${stat('Melee touch',signed(x.melee))}${stat('Ranged touch',signed(x.ranged))}${stat('Grapple',signed(x.grapple))}${stat(x.demi?'Soul / paralysis / SLA DC':'Lich ability DC',x.lichDC)}</div>
+    const init=api.checkModifiers();
+    $('sheet-attacks').innerHTML=`<div class="sheet-summary compact">${stat('Initiative',signed(x.initiative),'DEX '+signed(init.dex)+' · INT '+signed(init.brains)+' · feat '+signed(init.featBonus)+' · competence '+signed(init.competence)+' · luck '+signed(init.luck)+' · Nerveskitter '+signed(init.nerveskitter)+(init.manual?' · manual '+signed(init.manual):'')+(init.override?' · legacy adjustment '+signed(init.legacyAdjustment):''))}${stat('Base BAB',signed(c.bab),'Epic attack '+signed(Math.max(0,Math.ceil((sheet().identity.characterLevel-20)/2))))}${stat('Melee touch',signed(x.melee))}${stat('Ranged touch',signed(x.ranged))}${stat('Grapple',signed(x.grapple))}${stat(x.demi?'Soul / paralysis / SLA DC':'Lich ability DC',x.lichDC)}</div>
       <div class="sheet-summary compact">${stat('Fortitude',signed(x.saves.fort))}${stat('Reflex',signed(x.saves.ref))}${stat('Will',signed(x.saves.will))}</div>
       <p class="muted small">${x.demi?`Negative energy skull touch: 10d6+20, no damage save; paralysis Fort DC ${x.lichDC}. Trap the Soul and SLA saves DC ${x.lichDC}. Fear aura Will DC ${x.fearDC} (targets below 5 HD). Touch rolls include +${x.size} size and +${x.insight} insight; grapple includes −12 size.`:`Negative energy touch: 1d8+5; Will DC ${x.lichDC} halves. Paralysing touch: Fort DC ${x.lichDC}. Fear aura: Will DC ${x.lichDC} (targets below 5 HD).`}</p>
       ${x.haste?'<p class="muted small">Haste active: +1 attack rolls, +1 Reflex, +1 dodge AC, +30 ft speed (max double); one extra attack with a weapon on full attack, not an extra spell.</p>':''}
@@ -155,7 +156,7 @@
       field('cf-resistance','Save resistance bonus',c.saveResistance,'number'),
       field('cf-armor','Other armour bonus',c.armorMisc,'number'),
       field('cf-shield','Other shield bonus',c.shieldMisc,'number'),
-      field('cf-init','Initiative misc (includes feat)',c.initiativeMisc,'number'),
+      field('cf-init','Legacy initiative misc (4/6/8 auto-rebuilt; other totals override)',c.initiativeMisc,'number'),
       field('cf-attack','Attack misc bonus',c.attackMisc,'number'),
       field('cf-fort','Base Fortitude',c.baseSaves.fort,'number'),
       field('cf-ref','Base Reflex',c.baseSaves.ref,'number'),
