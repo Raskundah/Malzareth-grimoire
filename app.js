@@ -705,7 +705,7 @@
       if (!raw) return stateFactory();
       const previous = JSON.parse(raw);
       const next = normalizeData(previous);
-      if ((Number(previous.version) || 1) < next.version || (previous.intTomeRevision||0)<1) {
+      if ((Number(previous.version) || 1) < next.version || (previous.intTomeRevision||0)<1 || (next.sheet?.identity?.demilichRules===true && previous.sheet?.identity?.demilichRules!==true)) {
         // Persist the migration once so intentional later deletions are kept.
         try { localStorage.setItem(STORAGE_KEY+((previous.intTomeRevision||0)<1?'-pre-int-tome-v1-backup':'-pre-v'+next.version+'-backup'), raw); localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); }
         catch(e) { console.warn('Unable to persist grimoire migration', e); }
