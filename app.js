@@ -88,7 +88,7 @@
     const log=Array.isArray(x.history)?x.history.filter(v=>v&&['insight','knowledge','dilettante','manual','defense','strike'].includes(v.kind)).slice(-30).map(v=>({kind:v.kind,key:String(v.key||'').slice(0,100),label:String(v.label||'').slice(0,160)})):[];
     return {spent:Math.max(0,Math.min(3,Math.trunc(Number(x.spent)||0))),knowledgeUsed:used,cantrip:choices,second:factotumSpellLevel(x.second)>=0&&x.second!==choices?x.second:'',history:log};
   }
-  // Active effects are overlays, never edits to permanent ability scores or slots.
+  // Active effects are overlays; campaign rule: effective INT also determines automatic slot capacity. Permanent scores remain unchanged.
   function activeBuffStats(s){
     const c=s.sheet?.combat||{},b=c.buffs||{},id=s.sheet?.identity||{};
     const ab={...s.abilities,INT:Number(s.intelligence)||10},base={...ab};
@@ -1022,6 +1022,7 @@
   let view='library';
   let toastTimeout;
   function persist(){
+    recalculateSlots();
     state.lastSaved = new Date().toISOString();
     try {localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}
     catch(e){toast('Could not save locally. Export a backup to avoid losing changes.'); console.error(e);}
@@ -1030,6 +1031,12 @@
   function currentCount(level){return state.prepared.filter(p=>state.spells.find(s=>s.id===p.spellId)?.level===level).length;}
   function cogitationOccupies(level){return state.cogitation?.level===level ? 1 : 0;}
   function prepLimit(level){return Math.max(0,(state.slots[level]||0)-cogitationOccupies(level));}
+  // If a buff expires, preserve all preparations and casts. Already-spent
+  // copies count against the reduced capacity; never permit extra casts.
+  function remainingCastCapacity(level){
+    const spent=state.prepared.filter(p=>p.used&&state.spells.find(s=>s.id===p.spellId)?.level===level).length;
+    return Math.max(0,prepLimit(level)-spent);
+  }
   function updateStats(){
     $('#stat-spells').textContent=state.spells.length;
     $('#stat-prep').textContent=`${state.prepared.length + (state.cogitation?.level!==null?1:0)} / ${state.slots.reduce((a,b)=>a+b,0)}`;
@@ -1121,6 +1128,7 @@
       const total=state.slots[level]||0;
       const count=entries.length, reserved=cogitationOccupies(level);
       const used=entries.filter(p=>p.used).length;
+      const ready=Math.min(entries.length-used,remainingCastCapacity(level));
       const hasNecro=entries.some(p=>state.spells.find(s=>s.id===p.spellId)?.school==='Necromancy');
       const overLimit=Math.max(0,count+reserved-total);
       const open=Array.from({length:Math.max(total-count-reserved,0)},
@@ -1128,14 +1136,14 @@
       const content=entries.map(p=>{
         const spell=state.spells.find(s=>s.id===p.spellId);
         if(!spell)return '';
-        return `<div class="prep-item ${p.used?'is-cast':''}" title="${esc(spell.school||'School unverified')}"><span class="prep-name">${esc(spell.name)}${spell.school==='Necromancy'?' ✦':''}</span><button type="button" data-action="toggle-cast" data-id="${esc(p.id)}" class="cast-button ${p.used?'is-restoring':''}">${p.used?'Restore':'Cast'}</button><button type="button" class="remove-prep" data-action="remove-prep" data-id="${esc(p.id)}" title="Remove prepared spell" aria-label="Remove ${esc(spell.name)}">×</button></div>`;
+        return `<div class="prep-item ${p.used?'is-cast':''}" title="${esc(spell.school||'School unverified')}"><span class="prep-name">${esc(spell.name)}${spell.school==='Necromancy'?' ✦':''}</span><button type="button" data-action="toggle-cast" data-id="${esc(p.id)}" class="cast-button ${p.used?'is-restoring':''}" ${!p.used&&ready===0?'disabled title="Current slot capacity exhausted"':''}>${p.used?'Restore':ready===0?'Unavailable':'Cast'}</button><button type="button" class="remove-prep" data-action="remove-prep" data-id="${esc(p.id)}" title="Remove prepared spell" aria-label="Remove ${esc(spell.name)}">×</button></div>`;
       }).join('');
       const cog=state.cogitation;
       const castSpell=cog?.spellId?state.spells.find(s=>s.id===cog.spellId):null;
       const feat=reserved
         ? `<div class="prep-item is-reserved ${cog.used?'is-cast':''}"><span class="prep-name">✧ Alacritous Cogitation — ${cog.used?'expended'+(castSpell?' ('+esc(castSpell.name)+')':''):'open reserved slot'}</span></div>`
         : '';
-      return `<details class="prep-section grimoire-fold prep-fold" data-fold-key="prep-${level}" ${(prior.has("prep-"+level)?prior.get("prep-"+level):foldPreference("prep-"+level,false))?"open":""}><summary class="prep-top"><div class="prep-heading"><div class="prep-symbol">${level===0?'◌':level}</div><div><h3>${esc(labelLevel(level))}</h3><p>${used} cast · ${count-used} ready${reserved?' · 1 feat slot':''}</p></div></div><div><div class="prep-meter">${count+reserved} / ${total} slots</div><div class="meter-track"><div class="meter-fill" style="width:${total?Math.min(100,100*(count+reserved)/total):0}%"></div></div></div></summary><div class="prep-content"><div class="prep-items">${content}${feat}${open || (!content&&!feat?'<div class="prep-item is-open"><span class="prep-name">No open slots</span></div>':'')}</div><div class="prep-controls"><select aria-label="Choose a spell for ${esc(labelLevel(level))}" id="prep-select-${level}" ${spells.length?'':'disabled'}>${spells.length?spells.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join(''):'<option>No known spells at this level</option>'}</select><button type="button" class="btn btn-outline" data-action="prepare-level" data-level="${level}" ${count>=prepLimit(level)||!spells.length?'disabled':''}>＋ Prepare</button></div>${overLimit?`<div class="prep-warning">⚠ ${overLimit} slot${overLimit===1?' is':'s are'} over the current limit. No spells were deleted; free a slot or adjust the reservation.</div>`:''}${total>0&&!hasNecro?'<div class="prep-warning">✧ A Necromancy spell is still required for the specialist slot at this level.</div>':''}</div></details>`;
+      return `<details class="prep-section grimoire-fold prep-fold" data-fold-key="prep-${level}" ${(prior.has("prep-"+level)?prior.get("prep-"+level):foldPreference("prep-"+level,false))?"open":""}><summary class="prep-top"><div class="prep-heading"><div class="prep-symbol">${level===0?'◌':level}</div><div><h3>${esc(labelLevel(level))}</h3><p>${used} cast · ${ready} ready${count-used>ready?' · '+(count-used-ready)+' unavailable':''}${reserved?' · 1 feat slot':''}</p></div></div><div><div class="prep-meter">${count+reserved} / ${total} slots</div><div class="meter-track"><div class="meter-fill" style="width:${total?Math.min(100,100*(count+reserved)/total):0}%"></div></div></div></summary><div class="prep-content"><div class="prep-items">${content}${feat}${open || (!content&&!feat?'<div class="prep-item is-open"><span class="prep-name">No open slots</span></div>':'')}</div><div class="prep-controls"><select aria-label="Choose a spell for ${esc(labelLevel(level))}" id="prep-select-${level}" ${spells.length?'':'disabled'}>${spells.length?spells.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join(''):'<option>No known spells at this level</option>'}</select><button type="button" class="btn btn-outline" data-action="prepare-level" data-level="${level}" ${count>=prepLimit(level)||!spells.length?'disabled':''}>＋ Prepare</button></div>${overLimit?`<div class="prep-warning">⚠ ${overLimit} slot${overLimit===1?' is':'s are'} over the current limit. No spells were deleted. Only remaining current slot capacity can be cast; regain INT or adjust preparations.</div>`:''}${total>0&&!hasNecro?'<div class="prep-warning">✧ A Necromancy spell is still required for the specialist slot at this level.</div>':''}</div></details>`;
     }).join('');
   }
   function renderCogitation(){
@@ -1228,7 +1236,7 @@
     toast('Preset deleted.');
   }
   function recalculateSlots(){
-    if(state.autoSlots) state.slots=[...calcSlots(state.intelligence,state.spellcastingLevel).totals];
+    if(state.autoSlots&&slotRules) state.slots=[...calcSlots(activeBuffStats(state).ab.INT,state.spellcastingLevel).totals];
   }
   function overPreparedTotal(){
     return state.slots.reduce((sum,slots,l)=>sum+Math.max(0,currentCount(l)+cogitationOccupies(l)-slots),0);
@@ -1242,15 +1250,16 @@
     $('#auto-slot-calc').checked=state.autoSlots;
     $('#wizard-spell-level').value=state.spellcastingLevel;
     $('#manual-slot-section').hidden=state.autoSlots;
-    const breakdown=calcSlots(state.intelligence,state.spellcastingLevel);
+    const effectiveInt=activeBuffStats(state).ab.INT;
+    const breakdown=calcSlots(effectiveInt,state.spellcastingLevel);
     if(breakdown.entries.length){
       const columns = breakdown.entries.map(e=>{
         const available=e.base>0 && e.accessible;
         return `<tr class="${e.level===4?'highlight-level':''}"><td>${e.level===0?'Cantrip':e.level+'th'}</td><td>${available?e.base:'—'}</td><td>${available?e.bonus:'—'}</td><td>${available?e.specialty:'—'}</td><td><strong>${e.total}</strong></td></tr>`;
       }).join('');
       $('#slot-breakdown').innerHTML=
-        `<details><summary>D&amp;D 3.5 slot breakdown · Level ${state.spellcastingLevel}, INT ${state.intelligence} (modifier ${breakdown.modifier>=0?'+':''}${breakdown.modifier})</summary><div class="slot-table-wrap"><table class="slot-table"><thead><tr><th>Spell</th><th>Base</th><th>INT</th><th>Specialist</th><th>Total</th></tr></thead><tbody>${columns}</tbody></table></div></details>`+
-        `<p class="muted small">${state.autoSlots?'Using calculated slot totals.':'Manual slot override enabled; calculated totals shown above for reference.'}</p>`;
+        `<details><summary>D&amp;D 3.5 slot breakdown · Level ${state.spellcastingLevel}, active INT ${effectiveInt} (modifier ${breakdown.modifier>=0?'+':''}${breakdown.modifier})</summary><div class="slot-table-wrap"><table class="slot-table"><thead><tr><th>Spell</th><th>Base</th><th>INT</th><th>Specialist</th><th>Total</th></tr></thead><tbody>${columns}</tbody></table></div></details>`+
+        `<p class="muted small">${state.autoSlots?'Automatic slots use active Intelligence ('+state.intelligence+' permanent equipped; '+effectiveInt+' active). Campaign rule: temporary Intelligence grants bonus slots. Expired buffs reduce capacity without deleting preparations or restoring spent spells.':'Manual slot override enabled; active-INT calculated totals shown above for reference.'}</p>`;
     }else $('#slot-breakdown').textContent='Slot calculation is unavailable offline; manual totals are retained.';
     $('#slot-controls').innerHTML=state.slots.map((n,l)=>`<label class="slot-control">${l===0?'Cantrip':`Level ${l}`}<input type="number" min="0" max="50" step="1" value="${n}" data-slot-level="${l}" aria-label="Daily slots for ${esc(labelLevel(l))}"></label>`).join('');
   }
@@ -1258,6 +1267,7 @@
     const spell=state.spells.find(s=>s.id===spellId);
     const entry=spell&&state.prepared.find(p=>p.spellId===spellId&&!p.used);
     if(!entry){toast('No uncast prepared copies of this spell.');return false;}
+    if(remainingCastCapacity(spell.level)===0){toast('Current spell slot capacity exhausted. Restore Intelligence or wait until rest.');return false;}
     entry.used=true;
     persist();render();toast(spell.name+' cast.');
     return true;
@@ -1276,16 +1286,17 @@
       if(viewButton){viewButton.disabled=false;viewButton.dataset.id=spell.id;}
       if(dc){const save=String(spell.save||'').trim();dc.textContent=save&&!/^none\b/i.test(save)?' · DC '+dcFor(spell.level,spell.school)+' if applicable':'';}
       const copies=state.prepared.filter(p=>p.spellId===spell.id);
-      const ready=copies.filter(p=>!p.used).length,cast=copies.length-ready;
+      const uncast=copies.filter(p=>!p.used).length,cast=copies.length-uncast;
+      const ready=Math.min(uncast,remainingCastCapacity(level));
       const free=Math.max(0,prepLimit(level)-currentCount(level));
       button.dataset.id=spell.id;
       button.disabled=free===0;
       button.title=free===0?'No free preparation slots at this level':'Prepare one copy of '+spell.name;
       if(castButton){castButton.dataset.id=spell.id;castButton.disabled=ready===0;castButton.title=ready===0?'No uncast prepared copies':'Cast one prepared copy of '+spell.name;castButton.textContent=ready>0?'Cast ('+ready+')':'Cast';}
-      status.textContent=ready+' ready · '+cast+' cast · '+free+' free L'+level+' slot'+(free===1?'':'s');
+      status.textContent=ready+' ready · '+cast+' cast · '+free+' free L'+level+' slot'+(free===1?'':'s')+(uncast>ready?' · '+(uncast-ready)+' unavailable':'');
     }
     const version=document.getElementById(versionId);
-    if(version)version.textContent='v54 · '+rows.length+' '+label+' · '+matched+' matched to your spellbook';
+    if(version)version.textContent='v56 · '+rows.length+' '+label+' · '+matched+' matched to your spellbook';
   }
 
   const DEMI_ATWILL={"alter-self":"Alter Self","astral-projection":"Astral Projection","create-undead":"Create Undead","create-greater-undead":"Create Greater Undead","death-knell":"Death Knell","enervation":"Enervation","greater-dispel":"Greater Dispel Magic","harm":"Harm","summon-1":"Summon Monster I","summon-2":"Summon Monster II","summon-3":"Summon Monster III","summon-4":"Summon Monster IV","summon-5":"Summon Monster V","summon-6":"Summon Monster VI","summon-7":"Summon Monster VII","summon-8":"Summon Monster VIII","summon-9":"Summon Monster IX","telekinesis":"Telekinesis","weird":"Weird","skull-touch":"Skull touch"};
@@ -1417,7 +1428,7 @@
     renderSpellGuide('#offensive-guide','offensive-guide-version','offensive entries');
     renderDemiPowers();renderFactotum();renderSpellGuide('#asmodeus-formulae','asmodeus-guide-version','ordinary spell entries');
   }
-  function render(){updateStats();renderLibrary();renderPrep();renderCogitation();renderSlotControls();renderPresets();renderBuffGuide();window.refreshGrimoireSkills?.();window.refreshGrimoireSheet?.();window.refreshCombatRolls?.();}
+  function render(){recalculateSlots();updateStats();renderLibrary();renderPrep();renderCogitation();renderSlotControls();renderPresets();renderBuffGuide();window.refreshGrimoireSkills?.();window.refreshGrimoireSheet?.();window.refreshCombatRolls?.();}
   function setView(name){
     if(!['library','prepared','dice','journal','character','equipment'].includes(name))return;
     view=name;
@@ -1568,7 +1579,7 @@
         toast('Dice are busy or this formula is not supported.');
     }
     else if(action==='prepare-level'){const sel=$(`#prep-select-${level}`);if(sel?.value)prepare(sel.value);}
-    else if(action==='toggle-cast'){const p=state.prepared.find(p=>p.id===id);if(p){p.used=!p.used;persist();render();}}
+    else if(action==='toggle-cast'){const p=state.prepared.find(p=>p.id===id);if(p){const spell=state.spells.find(s=>s.id===p.spellId);if(!p.used&&(!spell||remainingCastCapacity(spell.level)===0)){toast('Current spell slot capacity exhausted.');return;}p.used=!p.used;persist();render();}}
     else if(action==='remove-prep'){state.prepared=state.prepared.filter(p=>p.id!==id);persist();render();}
   }
   initializeFolds();
@@ -1674,7 +1685,7 @@
     }
     state.autoSlots=e.target.checked;
     state.slots=state.autoSlots
-      ? [...calcSlots(state.intelligence,state.spellcastingLevel).totals]
+      ? [...calcSlots(activeBuffStats(state).ab.INT,state.spellcastingLevel).totals]
       : [...state.manualSlots];
     if(!state.autoSlots){
       for(let l=0;l<=MAX_LEVEL;l++)state.slots[l]=Math.max(state.slots[l],currentCount(l)+cogitationOccupies(l));
@@ -1683,7 +1694,7 @@
     persist();render();
     const extra=overPreparedTotal();
     toast(extra?`Automatic limits applied; ${extra} existing prepared spells exceed the new totals.`:
-      state.autoSlots?'RAW slot calculation enabled.':'Manual slot overrides enabled.');
+      state.autoSlots?'Automatic active-INT slot calculation enabled.':'Manual slot overrides enabled.');
   });
   for(const [key,id] of [['STR','ability-str'],['DEX','ability-dex'],['WIS','ability-wis'],['CHA','ability-cha']]){
     $('#'+id).value=state.abilities[key];
