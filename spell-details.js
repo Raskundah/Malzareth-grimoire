@@ -907,7 +907,7 @@ for(const s of window.STARTER_SPELLS||[]){
     const generic=field==='description' && (/^Consult .+ for this spell/.test(old)||!old);
     if(!old||generic){s[field]=value;updated++;}
   }
-  s.detailsSource=(CORE[s.name]||CORE_PARAPHRASES[s.name])?'3.5 SRD (OGL)':SUPPLEMENT[s.name]?'Paraphrased supplement; check source for precise mechanics':'Existing campaign reference';
+  s.detailsSource=s.detailsSource||((CORE[s.name]||CORE_PARAPHRASES[s.name])?'3.5 SRD (OGL)':SUPPLEMENT[s.name]?'Paraphrased supplement; check source for precise mechanics':'Existing campaign reference');
 }
 window.SPELL_DETAIL_AUDIT={revision:2,coreEntries:Object.keys(CORE).length,originalSupplements:Object.keys(SUPPLEMENT).length,updatedFields:updated,previousDescriptionById,detailsFor};
 })();

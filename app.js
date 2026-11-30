@@ -3,7 +3,7 @@
   'use strict';
   const STORAGE_KEY = 'ashen-crown-grimoire-v1';
   const MAX_LEVEL = 9;
-  const DATA_VERSION = 30;
+  const DATA_VERSION = 31;
   const PREFIGHT_NAMES = ['Mirror Image','Heroics','Wall of Stone','Greater Blink','Dimension Jumper','Disintegrate','Planar Binding','Freezing Fog'];
   const LEVEL13_NAMES = ['Waves of Exhaustion','Greater Teleport','Sword of Darkness'];
   const LEVEL19_CATALOG = ['Plague of Undead','Gate'];
@@ -13,6 +13,29 @@
     'Awaken Undead','Limited Wish','Greater Planar Binding','Avascular Mass','Wish','Time Stop','Foresight','Unname'];
   const NEW_CYST_NAMES = new Set(['Necrotic Awareness','Necrotic Burst','Necrotic Eruption','Necrotic Tumor','Necrotic Empowerment','Necrotic Termination']);
   const defaults = window.STARTER_SPELLS || [];
+  const FIFTH_NAMES = ["Spiritwall","Night's Caress","Baleful Polymorph","Vulnerability","Cloudkill","Shadow Evocation","Passwall","Fabricate","Prying Eyes","Telepathic Bond","Contact Other Plane","Xorn Movement","Break Enchantment","Dismissal","Greater Dimension Door"];
+  const fifthReady = FIFTH_NAMES.every(name=>defaults.some(s=>s.level===5&&s.name===name&&s.status==='spellbook'&&s.description&&s.detailsSource));
+  const fifthJournal = "Fifth-circle purchase AC-2026-11-30: 15 wizard spells acquired at 250 gp each (3,750 gp total), via spellbook access and Boccob's Blessed Book; no ink charge. Known, not prepared. No spell slots, XP or daily resources spent.";
+  const fifthKey = n=>{const k=String(n).toLowerCase().replace(/[^a-z0-9]/g,'');return k==='dimensiondoorgreater'?'greaterdimensiondoor':k==='rarystelepathicbond'?'telepathicbond':k;};
+  function addFifthCircle(spells){
+    if(!fifthReady)return;
+    for(const name of FIFTH_NAMES){
+      const starter=defaults.find(s=>s.level===5&&s.name===name);
+      const old=spells.find(s=>s.level===5&&fifthKey(s.name)===fifthKey(name));
+      if(!old)spells.push(normalizeSpell(starter));
+      else for(const field of ['school','source','detailsSource','casting','components','range','target','duration','save','sr','description','notes'])if(!old[field]||field==='description'&&/^Consult .+ for this spell/.test(old[field]))old[field]=starter[field];
+    }
+  }
+  function recordFifthPurchase(sheet){
+    if(!sheet?.currency)return 'Cash balance not available; record the 3,750 gp debit in the campaign ledger.';
+    const c=sheet.currency, mark='AC-2026-11-30';
+    if(String(c.notes||'').includes(mark))return 'Purchase already recorded in currency notes.';
+    const gp=Number(c.gp);
+    const result=Number.isFinite(gp)&&gp>=3750?(c.gp=gp-3750,'3,750 gp deducted from the locally recorded gp balance.'):'Local gp balance insufficient or unavailable; debit requires ledger reconciliation.';
+    c.notes=(mark+': '+result+' War reserve unchanged.\n'+String(c.notes||'')).slice(0,2000);
+    if(Array.isArray(sheet.audit)&&!sheet.audit.some(x=>String(x).includes(mark)))sheet.audit.unshift(fifthJournal+' '+result);
+    return result;
+  }
   const sheetModel=window.SHEET_MODEL;
   const spellReference=window.SPELL_REFERENCES;
   const spellTagger=window.SPELL_TAGS;
@@ -158,6 +181,8 @@
   const stateFactory = () => {
     const spells = structuredClone(defaults).map(s=>({...s,tags:spellTagger?.tagsFor(s)||[]}));
     addAsmodeusGenesis(spells,normalizeSpell);
+    const fifthSheet=sheetModel?.createDefault() || null;
+    const fifthCash=fifthReady?recordFifthPurchase(fifthSheet):'';
     const prepared = [];
     Object.entries(window.STARTER_PREPARATION||{}).forEach(([level, names]) => names.forEach(name => {
       const spell = spells.find(s => s.name === name && s.level === Number(level));
@@ -165,7 +190,7 @@
     }));
     const slots = calcSlots(38,20).totals;
     return {
-      version:catalogueReady ? DATA_VERSION : 1,spells,prepared,slots,
+      version:catalogueReady && fifthReady ? DATA_VERSION : 1,fifthAcquisitionRevision:fifthReady?1:0,spells,prepared,slots,
       manualSlots:[...slots],autoSlots:true,spellcastingLevel:20,
       intelligence:38,intTomeRevision:1,necroBonus:2,presets:[],
       cogitation:{level:6,used:false,spellId:null},
@@ -173,8 +198,8 @@
         concentration:{ranks:23,extra:0},spellcraft:{ranks:23,extra:0},
         'knowledge-arcana':{ranks:23,extra:0},truespeak:{ranks:7,extra:0}
       },level20:{hitDie:8,ability:'INT'},
-      sheet:sheetModel?.createDefault() || null,damagePresets:[],factotum:normalizeFactotum(null),
-      journal:[window.LEVEL13_JOURNAL,window.PREFIGHT_ACQUISITION_JOURNAL].filter(Boolean).join('\n\n'),lastSaved:new Date().toISOString()
+      sheet:fifthSheet,damagePresets:[],factotum:normalizeFactotum(null),
+      journal:[window.LEVEL13_JOURNAL,window.PREFIGHT_ACQUISITION_JOURNAL,fifthReady?fifthJournal+' '+fifthCash:''].filter(Boolean).join('\n\n'),lastSaved:new Date().toISOString()
     };
   };
   const normalizeSpell = (s) => {
@@ -286,6 +311,10 @@
     if(!input || !Array.isArray(input.spells) || !Array.isArray(input.prepared)) throw new Error('Not a valid grimoire backup.');
     if(input.spells.length>2500 || input.prepared.length>1000) throw new Error('Backup is too large.');
     const spells = input.spells.map(normalizeSpell).filter(s=>s.name);
+    const acquireFifth=fifthReady && (input.fifthAcquisitionRevision||0)<1;
+    const fifthAlreadyRecorded=String(input.journal||'').includes('AC-2026-11-30');
+    if(acquireFifth&&!fifthAlreadyRecorded)addFifthCircle(spells);
+    else if(acquireFifth && fifthAlreadyRecorded && (Number(input.version)||1)<31)addFifthCircle(spells);
     if((Number(input.version)||1)<29)addAsmodeusGenesis(spells,normalizeSpell);
     // Fill previously unverified schools from corrected starter records.
     // Preserve every nonempty school and never rewrite custom user spells.
@@ -870,6 +899,7 @@
       const genesis=spells.find(s=>s.name==='Genesis'&&s.level===9);
       if(genesis)genesis.notes=genesis.notes.replace('Not yet cast.','Cast once; 5,000 XP expenditure already included in the confirmed XP balance.').replace('no automatic XP deduction','no automatic XP deduction');
     }
+    const fifthCash=acquireFifth&&!fifthAlreadyRecorded?recordFifthPurchase(sheet):'';
     const damagePresets=(Array.isArray(input.damagePresets)?input.damagePresets:[]).slice(0,40)
       .filter(x=>x&&typeof x==='object')
       .map(x=>({
@@ -878,11 +908,11 @@
         formula:String(x.formula||'').replace(/\s+/g,'').slice(0,18)
       })).filter(x=>x.name&&/^([1-9]\d?)d(3|4|6|8|10|12|20|100)([+-]\d{1,4})?$/.test(x.formula));
     return {
-      version:catalogueReady ? DATA_VERSION : (Number(input.version) || 1),
+      version:catalogueReady && fifthReady ? DATA_VERSION : (Number(input.version) || 1),fifthAcquisitionRevision:acquireFifth?1:(input.fifthAcquisitionRevision||0),
       spells,prepared,slots,manualSlots:autoSlots ? manualSlots : [...slots],
       autoSlots,spellcastingLevel,intelligence,intTomeRevision:1,necroBonus,presets,
       cogitation,abilities,skillOverrides,level20,sheet,damagePresets,factotum:normalizeFactotum(input.factotum),
-      journal:(()=>{let j=String(input.journal??'');if(intTomeMigration)j=[j,'Tome of Clear Thought +5 consumed: replaces prior +2 inherent bonus, does not stack. Permanent Intelligence 27+5+6=38; with Arcane Ascendancy +6 net enhancement increase, 44. Migration adjusts known unbuffed 35 or double-counted 40 to 38; other locally edited scores retained for review. No preparations expended.'].filter(Boolean).join('\n\n'); if(advance&&!j.includes('78,674 / 91,000'))j=[j,window.LEVEL13_JOURNAL].filter(Boolean).join('\n\n');if(acquire&&!j.includes('Eight scrolls bought at standard minimum'))j=[j,window.PREFIGHT_ACQUISITION_JOURNAL].filter(Boolean).join('\n\n');if(advance18&&!j.includes('Level 18: Wizard 5 / Master Specialist 10'))j=[j,window.LEVEL18_JOURNAL].filter(Boolean).join('\n\n');if(advance19&&!j.includes('Level 19: Wizard 5 / Master Specialist 10'))j=[j,window.LEVEL19_JOURNAL].filter(Boolean).join('\n\n');if((Number(input.version)||1)<20&&completePostMarquisDefaults&&!j.includes('Post-Marquis equipment purchase 301,000 gp'))j=[j,'Post-Marquis equipment purchase 301,000 gp: Ring of Spell-Battle 12,000; full Staff of Necromancy 65,000; Greater Quicken Rod 170,000; normal Maximize Rod 54,000.'].filter(Boolean).join('\n\n');if(buyHolders&&!j.includes('Two rod keychains and one Wand Bracelet'))j=[j,'Two rod keychains and one Wand Bracelet purchased at 12,000 gp each, 36,000 gp combined. Total post-Marquis purchase outlay 337,000 gp; treasury approximately 508,000 gp. Custom rod holders use approved heavier capacity.'].filter(Boolean).join('\n\n');if(acquireFreedom&&!j.includes('Freedom scroll transcribed for phane preparation'))j=[j,'19 Marpenoth 1375 DR: Freedom scroll transcribed for phane preparation, second held as emergency scroll; 100 gp Bless Weapon oil acquired. 7,750 gp deducted from discretionary funds. No spells prepared or scroll charges used in combat.'].filter(Boolean).join('\n\n');if(acquireNinth&&!j.includes('Five ninth-circle scrolls transcribed'))j=[j,'18 Marpenoth 1375 DR: Five ninth-circle scrolls transcribed into Blessed Book: Effulgent Epuration, Teleportation Circle, Astral Projection, Shapechange and Mage\'s Disjunction. Scrolls cost 21,170 gp; jade Shapechange focus cost 1,500 gp. Level-20 choices confirmed: Absorption and Reaving Dispel; HP 168; INT 35 with headband. XP 199,525 after milestones and Gate. No daily spell slots or preparations auto-spent.'].filter(Boolean).join('\n\n');return j.slice(0,100000);})(),lastSaved:new Date().toISOString()
+      journal:(()=>{let j=String(input.journal??'');if(intTomeMigration)j=[j,'Tome of Clear Thought +5 consumed: replaces prior +2 inherent bonus, does not stack. Permanent Intelligence 27+5+6=38; with Arcane Ascendancy +6 net enhancement increase, 44. Migration adjusts known unbuffed 35 or double-counted 40 to 38; other locally edited scores retained for review. No preparations expended.'].filter(Boolean).join('\n\n'); if(advance&&!j.includes('78,674 / 91,000'))j=[j,window.LEVEL13_JOURNAL].filter(Boolean).join('\n\n');if(acquire&&!j.includes('Eight scrolls bought at standard minimum'))j=[j,window.PREFIGHT_ACQUISITION_JOURNAL].filter(Boolean).join('\n\n');if(advance18&&!j.includes('Level 18: Wizard 5 / Master Specialist 10'))j=[j,window.LEVEL18_JOURNAL].filter(Boolean).join('\n\n');if(advance19&&!j.includes('Level 19: Wizard 5 / Master Specialist 10'))j=[j,window.LEVEL19_JOURNAL].filter(Boolean).join('\n\n');if((Number(input.version)||1)<20&&completePostMarquisDefaults&&!j.includes('Post-Marquis equipment purchase 301,000 gp'))j=[j,'Post-Marquis equipment purchase 301,000 gp: Ring of Spell-Battle 12,000; full Staff of Necromancy 65,000; Greater Quicken Rod 170,000; normal Maximize Rod 54,000.'].filter(Boolean).join('\n\n');if(buyHolders&&!j.includes('Two rod keychains and one Wand Bracelet'))j=[j,'Two rod keychains and one Wand Bracelet purchased at 12,000 gp each, 36,000 gp combined. Total post-Marquis purchase outlay 337,000 gp; treasury approximately 508,000 gp. Custom rod holders use approved heavier capacity.'].filter(Boolean).join('\n\n');if(acquireFreedom&&!j.includes('Freedom scroll transcribed for phane preparation'))j=[j,'19 Marpenoth 1375 DR: Freedom scroll transcribed for phane preparation, second held as emergency scroll; 100 gp Bless Weapon oil acquired. 7,750 gp deducted from discretionary funds. No spells prepared or scroll charges used in combat.'].filter(Boolean).join('\n\n');if(acquireNinth&&!j.includes('Five ninth-circle scrolls transcribed'))j=[j,'18 Marpenoth 1375 DR: Five ninth-circle scrolls transcribed into Blessed Book: Effulgent Epuration, Teleportation Circle, Astral Projection, Shapechange and Mage\'s Disjunction. Scrolls cost 21,170 gp; jade Shapechange focus cost 1,500 gp. Level-20 choices confirmed: Absorption and Reaving Dispel; HP 168; INT 35 with headband. XP 199,525 after milestones and Gate. No daily spell slots or preparations auto-spent.'].filter(Boolean).join('\n\n');if(acquireFifth&&!fifthAlreadyRecorded)j=[fifthJournal+' '+fifthCash,j].filter(Boolean).join('\n\n');return j.slice(0,100000);})(),lastSaved:new Date().toISOString()
     };
   };
   const load = () => {
@@ -891,7 +921,7 @@
       if (!raw) return stateFactory();
       const previous = JSON.parse(raw);
       const next = normalizeData(previous);
-      if ((Number(previous.version) || 1) < next.version || (previous.intTomeRevision||0)<1 || (next.sheet?.identity?.demilichRules===true && previous.sheet?.identity?.demilichRules!==true) || (next.sheet?.identity?.characterLevel>previous.sheet?.identity?.characterLevel && [22,23,24].includes(next.sheet?.identity?.characterLevel))) {
+      if ((Number(previous.version) || 1) < next.version || (previous.intTomeRevision||0)<1 || (next.fifthAcquisitionRevision||0)>(previous.fifthAcquisitionRevision||0) || (next.sheet?.identity?.demilichRules===true && previous.sheet?.identity?.demilichRules!==true) || (next.sheet?.identity?.characterLevel>previous.sheet?.identity?.characterLevel && [22,23,24].includes(next.sheet?.identity?.characterLevel))) {
         // Persist the migration once so intentional later deletions are kept.
         try { localStorage.setItem(STORAGE_KEY+((previous.intTomeRevision||0)<1?'-pre-int-tome-v1-backup':'-pre-v'+next.version+'-backup'), raw); localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); }
         catch(e) { console.warn('Unable to persist grimoire migration', e); }
@@ -1296,7 +1326,7 @@
       status.textContent=ready+' ready · '+cast+' cast · '+free+' free L'+level+' slot'+(free===1?'':'s')+(uncast>ready?' · '+(uncast-ready)+' unavailable':'');
     }
     const version=document.getElementById(versionId);
-    if(version)version.textContent='v56 · '+rows.length+' '+label+' · '+matched+' matched to your spellbook';
+    if(version)version.textContent='v57 · '+rows.length+' '+label+' · '+matched+' matched to your spellbook';
   }
 
   const DEMI_ATWILL={"alter-self":"Alter Self","astral-projection":"Astral Projection","create-undead":"Create Undead","create-greater-undead":"Create Greater Undead","death-knell":"Death Knell","enervation":"Enervation","greater-dispel":"Greater Dispel Magic","harm":"Harm","summon-1":"Summon Monster I","summon-2":"Summon Monster II","summon-3":"Summon Monster III","summon-4":"Summon Monster IV","summon-5":"Summon Monster V","summon-6":"Summon Monster VI","summon-7":"Summon Monster VII","summon-8":"Summon Monster VIII","summon-9":"Summon Monster IX","telekinesis":"Telekinesis","weird":"Weird","skull-touch":"Skull touch"};
