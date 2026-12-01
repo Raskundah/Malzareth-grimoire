@@ -193,6 +193,7 @@
   }
   function resourceRows(x){
     const id=String(x.id||'');
+    if(id==='meridian-staff-power')return [['Magic Missile (UMD)',1],['Ray of Enfeeblement (heightened 5)',1],['Continual Flame (UMD)',1],['Levitate',1],['Lightning Bolt (heightened 5; UMD)',1],['Fireball (heightened 5; UMD)',1],['Cone of Cold (UMD)',2],['Hold Monster (UMD)',2],['Wall of Force (hemisphere; UMD)',2],['Globe of Invulnerability',2],['Melee smite',1]];
     if(id==='staff-necromancy')return [['Cause Fear',1],['Ghoul Touch',1],['Halt Undead',1],['Enervation',2],['Waves of Fatigue',2],['Circle of Death',3]];
     if(id==='staff-transmutation')return [['Expeditious Retreat',1],['Alter Self',1],['Blink',1],['Polymorph',2],['Baleful Polymorph',2],['Disintegrate',3]];
     if(id==='belt-of-battle')return [['Move action',1],['Standard action',2],['Full-round action',3]];
@@ -203,7 +204,7 @@
   function refreshDailyEquipment(items){let count=0;for(const x of items){if(x.qty>0&&itemResourceKind(x)==='daily'&&Number.isFinite(x.maxCharges)&&x.maxCharges>=0&&x.charges!==null&&x.charges<x.maxCharges){x.charges=x.maxCharges;count++;}}return count;}
   function renderEquipmentResources(){
     const holder=$('equipment-resource-list');if(!holder)return;
-    const items=sheet().inventory.filter(x=>x.qty>0),charged=items.filter(x=>x.charges!==null);
+    const items=sheet().inventory.filter(x=>x.qty>0&&!/^demiplane\b/i.test(x.location)),charged=items.filter(x=>x.charges!==null);
     const groups=[['daily','Daily rechargeable items'],['finite','Finite charges — wands & staffs'],['manual','Other charged items — manual recharge']];
     const old=new Map([...holder.querySelectorAll('details[data-resource-group]')].map(el=>[el.dataset.resourceGroup,el.open]));
     const card=x=>{
@@ -219,6 +220,14 @@
       group('equipped','Equipped passive gear',worn,x=>`<article class="sheet-item"><div><strong>${esc(x.name)}</strong><p class="muted small">${esc(x.location)}</p>${x.notes?`<details><summary>Properties</summary><p class="muted small">${esc(x.notes)}</p></details>`:''}</div><button type="button" class="btn btn-outline" data-sheet-action="edit-item" data-id="${esc(x.id)}">Edit</button></article>`,false);
     $('equipment-resource-summary').textContent=charged.length+' charged items · '+charged.filter(x=>itemResourceKind(x)==='daily').length+' daily rechargeable · '+consumables.length+' consumable entries · '+worn.length+' passive equipped items';
   }
+  function renderDemiplane(sh){
+    const el=$('demiplane-ledger');if(!el)return;
+    const rows=sh.inventory.filter(x=>x.qty>0&&/demiplane/i.test(x.location));
+    const stored=rows.filter(x=>/^demiplane\b/i.test(x.location)),pending=rows.filter(x=>!/^demiplane\b/i.test(x.location));
+    const value=xs=>xs.reduce((n,x)=>n+(Number(x.valueGp)||0)*x.qty,0).toLocaleString('en-GB');
+    const group=(label,xs,storedFlag)=>'<h4>'+label+' · '+xs.length+' entries</h4><p class="muted small">Known value: '+value(xs)+' gp (not liquid cash)</p>'+ (xs.map(x=>'<article class="sheet-item"><div><strong>'+esc(x.qty+' × '+x.name)+'</strong><p class="muted small">'+esc(x.location)+'</p><p class="muted small">'+esc(x.notes)+'</p></div><div class="sheet-item-actions"><button type="button" data-sheet-action="edit-item" data-id="'+esc(x.id)+'">Edit</button><button type="button" data-sheet-action="'+(storedFlag?'vault-withdraw':'vault-deposit')+'" data-id="'+esc(x.id)+'">'+(storedFlag?'Withdraw':'Confirm deposit')+'</button>'+(x.id.startsWith('meridian-sale-')?'<button type="button" data-sheet-action="vault-sell" data-id="'+esc(x.id)+'">Confirm sale</button>':'')+'</div></article>').join('')||'<p class="muted">None recorded.</p>');
+    el.innerHTML=group('Stored in demiplane',stored,true)+group('Awaiting physical deposit',pending,false);
+  }
   function renderInventory(){
     const sh=sheet(),c=sh.currency;
     renderEquipmentResources();
@@ -228,6 +237,7 @@
     $('sheet-money-notes').value=c.notes;
     $('sheet-inventory-count').textContent=sh.inventory.length+' item entries · quantities and charges editable';
     $('sheet-capacity').innerHTML=capacity();
+    renderDemiplane(sh);
     const q=inventoryQuery.trim().toLowerCase();
     const filtered=sh.inventory.filter(x=>!q||[x.name,x.category,x.location,x.notes].join(' ').toLowerCase().includes(q));
     $('sheet-items').innerHTML=filtered.length?filtered.map(x=>{
@@ -437,6 +447,11 @@
     if(action==='edit-item')return openEditor('item',id);
     if(action==='edit-feat')return openEditor('feat',id);
     if(action==='edit-feature')return openEditor('feature',id);
+    if(['vault-deposit','vault-withdraw','vault-sell'].includes(action)){
+      const entry=sheet().inventory.find(x=>x.id===id);if(!entry||entry.qty<=0)return;
+      if(action==='vault-sell'&&(!entry.id.startsWith('meridian-sale-')||entry.valueGp===null||!confirm('Confirm the actual sale of all '+entry.qty+' units at the recorded full price?')))return;
+      save(sh=>{const x=sh.inventory.find(x=>x.id===id);if(!x)return;if(action==='vault-deposit'){x.location='Demiplane / vault';x.equipped=false;}else if(action==='vault-withdraw'){x.location=x.id.startsWith('meridian-sale-')?'Carried / demiplane deposit pending / sale authorised':'Carried';}else{const proceeds=x.qty*x.valueGp;sh.currency.gp+=proceeds;sh.currency.notes=('Sale confirmed: '+x.name+' — '+proceeds+' gp.\n'+sh.currency.notes).slice(0,2000);x.qty=0;x.location='Sold';x.equipped=false;}});return;
+    }
     if(action==='reset-daily-items'){if(confirm('Refresh daily-recharging equipment? This does not restore spell slots, finite charges or consumables.'))save(sh=>refreshDailyEquipment(sh.inventory));return;}
     if(['use-charge','restore-charge','use-item','spend-use','restore-use'].includes(action))save(sh=>{
       if(action==='use-charge'){const x=sh.inventory.find(x=>x.id===id);applyResourceSpend(x,Number(b.dataset.cost||1));}
