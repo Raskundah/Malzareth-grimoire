@@ -82,7 +82,8 @@
     const s=state();
     if(skill.baseId){
       const parent=details(byId.get(skill.baseId));
-      return {...parent,bonus:parent.bonus+skill.modifier,notes:skill.notes,parts:[parent.parts,'variant '+signed(skill.modifier)].filter(Boolean).join(' · ')};
+      const bonusSynergy=s.sheet?.identity?.divineRank!=null&&skill.id==='use-magic-device-scroll'?['spellcraft','decipher-script'].reduce((n,k)=>n+2*Math.max(0,Math.floor((Number(s.skillOverrides?.[k]?.ranks??(k==='spellcraft'?23:18))-5)/20)),0):0;
+      return {...parent,bonus:parent.bonus+skill.modifier+bonusSynergy,notes:skill.notes,parts:[parent.parts,'variant '+signed(skill.modifier),bonusSynergy?'Divine synergy '+signed(bonusSynergy):''].filter(Boolean).join(' · ')};
     }
     const over=localOverride||s.skillOverrides?.[skill.id]||{};
     const ranks=Number.isFinite(Number(over.ranks))?Number(over.ranks):skill.ranks;
@@ -97,11 +98,11 @@
       const epicSave=Math.max(0,Math.floor(((s.sheet?.identity?.characterLevel||20)-20)/2));
       const numbers={
         'initiative':checks.total-checks.manual,
-        'fortitude-save':c.baseSaves.fort+c.saveResistance+c.saveMisc.fort+epicSave+b.fort,
-        'reflex-save':c.baseSaves.ref+dex+c.saveResistance+c.saveMisc.ref+epicSave+b.ref,
-        'will-save':c.baseSaves.will+wis+c.saveResistance+c.saveMisc.will+epicSave+b.will
+        'fortitude-save':c.baseSaves.fort+c.saveResistance+c.saveMisc.fort+epicSave+(window.GRIMOIRE_DIVINE?.rank(s)||0)+b.fort,
+        'reflex-save':c.baseSaves.ref+dex+c.saveResistance+c.saveMisc.ref+epicSave+(window.GRIMOIRE_DIVINE?.rank(s)||0)+b.ref,
+        'will-save':c.baseSaves.will+wis+c.saveResistance+c.saveMisc.will+epicSave+(window.GRIMOIRE_DIVINE?.rank(s)||0)+b.will
       };
-      const parts=skill.id==='initiative'?'DEX '+signed(checks.dex)+' · Brains over Brawn '+signed(brains)+' · feat '+signed(checks.featBonus)+' · competence '+signed(checks.competence)+' · luck '+signed(checks.luck)+' · Nerveskitter '+signed(checks.nerveskitter)+' · legacy adjustment '+signed(checks.legacyAdjustment)+' · manual '+signed(extra):'';
+      const parts=skill.id==='initiative'?'DEX '+signed(checks.dex)+' · Brains over Brawn '+signed(brains)+' · feat '+signed(checks.featBonus)+' · competence '+signed(checks.competence)+' · luck '+signed(checks.luck)+' · Nerveskitter '+signed(checks.nerveskitter)+' · legacy adjustment '+signed(checks.legacyAdjustment)+' · divine '+signed(checks.divine||0)+' · manual '+signed(extra):'Divine rank bonus '+signed(window.GRIMOIRE_DIVINE?.rank(s)||0);
       return {bonus:(numbers[skill.id]??skill.total)+extra,ranks:0,extra,trainedOnly:false,canRoll:true,parts};
     }
     const delta=skill.ability
@@ -113,10 +114,11 @@
     const size=demi&&skill.id==='hide'?12:0;
     const ability=skill.ability?mod(abilityScore(skill.ability,s)):0;
     const historical=skill.total-skill.ranks-(skill.ability?mod(BASE_ABILITIES[skill.ability]):0);
+    const divineSynergy=s.sheet?.identity?.divineRank!=null&&skill.id==='spellcraft'?2*Math.max(0,Math.floor((Number(s.skillOverrides?.['knowledge-arcana']?.ranks??23)-5)/20)):0;
     const brainsBonus=['STR','DEX'].includes(skill.ability)?brains:0;
     const divine=window.GRIMOIRE_DIVINE?.rank(s)||0;
-    const bonus=ranks+ability+historical+extra+racial+size+brainsBonus+b.skillLuck+checks.prism+divine;
-    const parts=[ranks+' ranks',skill.ability+' '+signed(ability),historical?'recorded bonuses '+signed(historical):'',racial?'demilich racial increment '+signed(racial):'',size?'size '+signed(size):'',brainsBonus?'Brains over Brawn '+signed(brainsBonus):'',checks.prism?'Pale Green Prism '+signed(checks.prism):'',b.skillLuck?'Prayer '+signed(b.skillLuck):'',divine?'Divine '+signed(divine):'',extra?'manual '+signed(extra):''].filter(Boolean).join(' · ');
+    const bonus=ranks+ability+historical+extra+racial+size+brainsBonus+b.skillLuck+checks.prism+divine+divineSynergy;
+    const parts=[ranks+' ranks',skill.ability+' '+signed(ability),historical?'recorded bonuses '+signed(historical):'',racial?'demilich racial increment '+signed(racial):'',size?'size '+signed(size):'',brainsBonus?'Brains over Brawn '+signed(brainsBonus):'',checks.prism?'Pale Green Prism '+signed(checks.prism):'',b.skillLuck?'Prayer '+signed(b.skillLuck):'',divine?'Divine '+signed(divine):'',divineSynergy?'Divine synergy '+signed(divineSynergy):'',extra?'manual '+signed(extra):''].filter(Boolean).join(' · ');
     return {bonus,ranks,extra,trainedOnly:!!skill.trainedOnly,canRoll:!skill.trainedOnly||ranks>0,parts};
   }
   function render(){

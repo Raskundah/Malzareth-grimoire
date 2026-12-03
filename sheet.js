@@ -121,9 +121,9 @@
       ${hp<=0?'<p class="sheet-warning">At 0 HP, an undead creature is destroyed under standard rules.</p>':''}`;
     $('sheet-temp-hp').value=temp;
     $('sheet-action-points').value=c.actionPoints;
-    $('sheet-defences').innerHTML=`<div class="sheet-summary compact">${stat('Armour Class',x.ac)}${stat('Touch AC',x.touch)}${stat('Flat-footed AC',c.buffs.foresight?'Not flat-footed':x.flat,c.buffs.foresight?'Foresight active':'')}${stat('Damage Reduction',x.demi?(x.rank?'15/epic (divine) + template':'15/epic AND bludgeoning'):'15/ bludgeoning + magic')}${x.divine?stat('Divine rank',x.rank,'SR '+(32+x.rank)+' · deflection +'+x.deflection):''}</div>${x.demi?`<p class="muted small">Demilich: +${x.size} size and +${x.insight} insight to AC (normal, touch and flat-footed). Dusty Rose insight is superseded, and the −1 Vulnerable flaw remains. Remove any manually duplicated insight/size adjustments.</p>`:''}`;
+    $('sheet-defences').innerHTML=`<div class="sheet-summary compact">${stat('Armour Class',x.ac)}${stat('Touch AC',x.touch)}${stat('Flat-footed AC',c.buffs.foresight?'Not flat-footed':x.flat,c.buffs.foresight?'Foresight active':'')}${stat('Damage Reduction',x.demi?(x.rank?(x.rank<=5?15:x.rank<=10?20:x.rank<=15?25:30)+'/epic (divine; template also applies)':'15/epic AND bludgeoning'):'15/ bludgeoning + magic')}${x.divine?stat('Divine rank',x.rank,'SR '+(32+x.rank)+' · deflection +'+x.deflection):''}</div>${x.demi?`<p class="muted small">Demilich: +${x.size} size and +${x.insight} insight to AC (normal, touch and flat-footed). Dusty Rose insight is superseded, and the −1 Vulnerable flaw remains. Remove any manually duplicated insight/size adjustments.</p>`:''}`;
     for(const [key,val] of Object.entries(c.buffs))document.querySelectorAll('[data-sheet-buff="'+key+'"]').forEach(el=>el.checked=val);
-    const b=api.activeBuffStats();const summary=$('sheet-active-buff-summary');if(summary){const signedDelta=n=>n>=0?'+'+n:String(n);summary.textContent='Net modifiers: armour '+signedDelta(b.armor)+', shield '+signedDelta(b.shield)+', natural armour '+signedDelta(b.natural)+', dodge '+signedDelta(b.haste)+', AC luck '+signedDelta(b.acLuck)+'. INT '+b.ab.INT+' · DEX '+b.ab.DEX+' · WIS '+b.ab.WIS+' · CL '+b.cl+'/'+b.necroCL+' (Necromancy). '+(b.srCheck?'Assay Spell Resistance: +10 vs chosen target only.':'');}
+    const b=api.activeBuffStats();const summary=$('sheet-active-buff-summary');if(summary){const signedDelta=n=>n>=0?'+'+n:String(n);summary.textContent='Net modifiers: armour '+signedDelta(b.armor)+', shield '+signedDelta(b.shield)+', natural armour '+signedDelta(b.natural)+', dodge '+signedDelta(b.haste)+', AC luck '+signedDelta(b.acLuck)+'. INT '+b.ab.INT+' · DEX '+b.ab.DEX+' · WIS '+b.ab.WIS+' · CHA '+b.ab.CHA+' · CL '+b.cl+'/'+b.necroCL+' (Necromancy). '+(b.divineRank?'Divine +'+b.divineRank+' to caster-level checks (not caster level). ':'')+(b.srCheck?'Assay Spell Resistance: +10 vs chosen target only.':'');}
     const init=api.checkModifiers();
     $('sheet-attacks').innerHTML=`<div class="sheet-summary compact">${stat('Initiative',signed(x.initiative),'DEX '+signed(init.dex)+' · INT '+signed(init.brains)+' · feat '+signed(init.featBonus)+' · competence '+signed(init.competence)+' · luck '+signed(init.luck)+' · Nerveskitter '+signed(init.nerveskitter)+(init.manual?' · manual '+signed(init.manual):'')+(init.override?' · legacy adjustment '+signed(init.legacyAdjustment):'')+(init.divine?' · divine '+signed(init.divine):''))}${stat('Base BAB',signed(c.bab),'Epic attack '+signed(Math.max(0,Math.ceil((sheet().identity.characterLevel-20)/2))))}${stat('Melee touch',signed(x.melee))}${stat('Ranged touch',signed(x.ranged))}${stat('Grapple',signed(x.grapple))}${stat(x.demi?'Soul / paralysis / SLA DC':'Lich ability DC',x.lichDC)}</div>
       <div class="sheet-summary compact">${stat('Fortitude',signed(x.saves.fort))}${stat('Reflex',signed(x.saves.ref))}${stat('Will',signed(x.saves.will))}</div>
@@ -141,6 +141,7 @@
       field('cf-name','Name',a.name),field('cf-title','Title',a.title),
       field('cf-race','Race / template',a.race),field('cf-class','Class & levels',a.characterClass),
       field('cf-alignment','Alignment',a.alignment),field('cf-level','Character level (HD)',a.characterLevel,'number','min="1" max="99"'),
+      field('cf-divine-rank','Divine rank (blank = none)',a.divineRank??'','number','min="0" max="20" step="1"'),
       field('cf-xp','Experience',a.xp,'number','min="0"'),field('cf-next','Next level XP',a.xpNext,'number','min="0"'),
       field('cf-origin','Origin',a.origin),field('cf-size','Size',a.size),
       field('cf-campaign','Campaign',a.campaign),field('cf-era','Campaign date',a.era),
@@ -401,6 +402,7 @@
     save(sh=>{
       for(const [key,input] of Object.entries(fields))sh.identity[key]=val(input);
       sh.identity.characterLevel=whole(val('cf-level'),12,1,99);
+      sh.identity.divineRank=String(val('cf-divine-rank')).trim()===''?null:whole(val('cf-divine-rank'),0,0,20);
       sh.identity.xp=whole(val('cf-xp'),0,0,999999999);
       sh.identity.xpNext=whole(val('cf-next'),0,0,999999999);
       for(const [key,input] of Object.entries(combatFields))sh.combat[key]=whole(val(input),0,-200,9999);

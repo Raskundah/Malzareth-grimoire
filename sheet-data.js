@@ -29,7 +29,7 @@ const baseline={
    bab:12,baseSaves:{fort:5,ref:5,will:15},saveMisc:{fort:-2,ref:1,will:1},
    naturalArmor:5,enhanceNatural:5,deflection:5,armorMisc:8,shieldMisc:0,saveResistance:5,
    initiativeMisc:6,attackMisc:1,actionPoints:7,
-   buffs:{"greaterMageArmor":false,"shield":false,"haste":false,"vhaneArmour":false,"arcaneAscendancy":false,"necroticEmpowerment":false,"foresight":false,"nerveskitter":false,"prayer":false,"recitation":false,"recitationSameFaith":false,"minorEsoterica":false,"blindingSpeed":false,"deathKnell":false,"assaySR":false,"greaterMirrorImage":false,"superiorInvisibility":false,"greaterBlink":false,"ironguard":false,"rayDeflection":false,"falseLife":false,"momentPrescience":false},
+   buffs:{"greaterMageArmor":false,"shield":false,"haste":false,"vhaneArmour":false,"arcaneAscendancy":false,"sovereigntySouls":false,"necroticEmpowerment":false,"foresight":false,"nerveskitter":false,"prayer":false,"recitation":false,"recitationSameFaith":false,"minorEsoterica":false,"blindingSpeed":false,"deathKnell":false,"assaySR":false,"greaterMirrorImage":false,"superiorInvisibility":false,"greaterBlink":false,"ironguard":false,"rayDeflection":false,"falseLife":false,"momentPrescience":false},
    conditions:'Current active buffs, temporary HP, damage and combat conditions must be checked against the current session; the prior 19:00 checkpoint is historical.',attackNotes:'Lich touch: negative energy 1d8+5; DC calculated using HD + Charisma.',
    defencesNotes:'DR 15/bludgeoning and magic; cold & electricity immunity; fire resistance 5; turn resistance +4.',
    actionNote:'Action points: 7 last recorded, current expenditures not reconciled.'
@@ -232,7 +232,7 @@ function normalize(input){
    original.combat.baseSaves[k]=n(c.baseSaves?.[k],original.combat.baseSaves[k],-100,100);
    original.combat.saveMisc[k]=n(c.saveMisc?.[k],original.combat.saveMisc[k],-100,100);
  }
- for(const k of ["greaterMageArmor","shield","haste","vhaneArmour","arcaneAscendancy","necroticEmpowerment","foresight","nerveskitter","prayer","recitation","recitationSameFaith","minorEsoterica","blindingSpeed","deathKnell","assaySR","greaterMirrorImage","superiorInvisibility","greaterBlink","ironguard","rayDeflection","falseLife","momentPrescience"])original.combat.buffs[k]=!!c.buffs?.[k];
+ for(const k of ["greaterMageArmor","shield","haste","vhaneArmour","arcaneAscendancy","sovereigntySouls","necroticEmpowerment","foresight","nerveskitter","prayer","recitation","recitationSameFaith","minorEsoterica","blindingSpeed","deathKnell","assaySR","greaterMirrorImage","superiorInvisibility","greaterBlink","ironguard","rayDeflection","falseLife","momentPrescience"])original.combat.buffs[k]=!!c.buffs?.[k];
  for(const k of ['gp','sp','cp','pp','fortressTreasuryGp'])original.currency[k]=n(cur[k],original.currency[k],0,999999999);
  original.currency.notes=str(cur.notes,original.currency.notes,2000);
  original.inventory=updateList(baseline.inventory,input.inventory,null,300,'items');

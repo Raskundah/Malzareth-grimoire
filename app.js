@@ -208,6 +208,7 @@
     // Recorded permanent equipped ability bonuses are +6; enhancement bonuses do not stack.
     if(necro){ab.DEX+=2;ab.WIS+=2;}
     ab.INT+=Math.max(necro?2:0,asc?6:0);
+    if(b.sovereigntySouls)ab.CHA+=12; // recorded campaign net increase 40 → 52
     const armorBase=Number(c.armorMisc)||0,shieldBase=Number(c.shieldMisc)||0,naturalBase=Number(c.naturalArmor)||0;
     const armor=Math.max(armorBase,b.greaterMageArmor?6:0,b.vhaneArmour?20:0)-armorBase;
     const shield=Math.max(shieldBase,b.shield?4+abjurant:0)-shieldBase;
@@ -401,7 +402,7 @@
     sheet.audit.unshift('Level 24 confirmed: Factotum 4, d12=8, HP 204, +1 INT to 49, Epic Leadership; six core skills at 27, Diplomacy '+diplomacy+' → '+(diplomacy+16)+' (22 skill points). Genesis and campaign awards net +500 from 275,999; 276,499 XP. Existing preparation, treasury, damage and daily counters preserved.');
     return true;
   }
-  const normalizeData = (input) => {
+  const normalizeData = (input,allowApotheosis=true) => {
     if(!input || !Array.isArray(input.spells) || !Array.isArray(input.prepared)) throw new Error('Not a valid grimoire backup.');
     if(input.spells.length>2500 || input.prepared.length>1000) throw new Error('Backup is too large.');
     const spells = input.spells.map(normalizeSpell).filter(s=>s.name);
@@ -594,7 +595,7 @@
         (Number.isInteger(Number(p?.cogitationLevel)) && p?.cogitationLevel !== undefined
           ? Math.max(0,Math.min(9,Number(p.cogitationLevel))) : undefined),
       ...(Array.isArray(p?.divineEntries)?{divineEntries:divine?.normalizeEntries(p.divineEntries)||p.divineEntries}:{}),
-      entries:(Array.isArray(p?.entries) ? p.entries : []).slice(0,100).map(e => ({
+      entries:(Array.isArray(p?.entries) ? p.entries : []).slice(0,1000).map(e => ({
         level:Math.max(0,Math.min(9,Math.trunc(Number(e?.level)||0))),
         name:String(e?.name || '').slice(0,100)
       })).filter(e => e.name)
@@ -1000,7 +1001,7 @@
     const acquireDowntime=(input.meridianDowntimeRevision||0)<1&&recordMeridianDowntime(sheet);
     const acquireCourt=(input.courtRevision||0)<1&&recordCourt(sheet);
     const acquireCourtTranscription=(input.courtTranscriptionRevision||0)<1&&transcribeCourt(spells,sheet);
-    const apotheosisApplied=(input.apotheosisRevision||0)<1&&!!divine?.migrate(sheet,skillOverrides,abilities,intelligence);
+    const apotheosisApplied=allowApotheosis&&(input.apotheosisRevision||0)<1&&!!divine?.migrate(sheet,skillOverrides,abilities,intelligence);
     const divineState=divine?.normalize(input.divine)||{prepared:[],restRounds:0,log:[]};
     const damagePresets=(Array.isArray(input.damagePresets)?input.damagePresets:[]).slice(0,40)
       .filter(x=>x&&typeof x==='object')
@@ -1025,8 +1026,19 @@
       const next = normalizeData(previous);
       if ((next.apotheosisRevision||0)>(previous.apotheosisRevision||0) || (Number(previous.version) || 1) < next.version || (previous.intTomeRevision||0)<1 || (next.fifthAcquisitionRevision||0)>(previous.fifthAcquisitionRevision||0) || (next.meridianLootRevision||0)>(previous.meridianLootRevision||0) || (next.maerovanRevision||0)>(previous.maerovanRevision||0) || (next.meridianDowntimeRevision||0)>(previous.meridianDowntimeRevision||0) || (next.courtRevision||0)>(previous.courtRevision||0) || (next.courtTranscriptionRevision||0)>(previous.courtTranscriptionRevision||0) || (next.sheet?.identity?.demilichRules===true && previous.sheet?.identity?.demilichRules!==true) || (next.sheet?.identity?.characterLevel>previous.sheet?.identity?.characterLevel && [22,23,24].includes(next.sheet?.identity?.characterLevel))) {
         // Persist the migration once so intentional later deletions are kept.
-        try { localStorage.setItem(STORAGE_KEY+((previous.intTomeRevision||0)<1?'-pre-int-tome-v1-backup':'-pre-v'+next.version+'-backup'), raw); localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); }
-        catch(e) { console.warn('Unable to persist grimoire migration', e); }
+        const newApotheosis=(next.apotheosisRevision||0)>(previous.apotheosisRevision||0);
+        try {
+          const key=STORAGE_KEY+(newApotheosis?'-pre-apotheosis-l26-v1-backup':(previous.intTomeRevision||0)<1?'-pre-int-tome-v1-backup':'-pre-v'+next.version+'-backup');
+          if(!localStorage.getItem(key))localStorage.setItem(key,raw);
+          localStorage.setItem(STORAGE_KEY,JSON.stringify(next));
+        } catch(e) {
+          console.warn('Unable to persist grimoire migration', e);
+          if(newApotheosis){
+            const safe=normalizeData(previous,false);
+            safe.sheet?.audit?.unshift('Apotheosis update deferred: browser could not save a safety copy or write the migrated record. Export a JSON backup and free storage before reloading. No divine migration applied.');
+            return safe;
+          }
+        }
       }
       return next;
     } catch(e) { console.warn('Unable to load local save', e); return stateFactory(); }
@@ -1465,7 +1477,7 @@
     const panel=document.getElementById('demilich-powers');if(!panel)return;
     const active=state.sheet?.identity?.demilichRules===true;
     const status=document.getElementById('demi-power-status');
-    const hd=Number(state.sheet?.identity?.characterLevel)||0,cha=Math.floor((Number(state.abilities?.CHA||10)-10)/2);
+    const hd=Number(state.sheet?.identity?.characterLevel)||0,cha=Math.floor((Number(activeBuffStats(state).ab.CHA||10)-10)/2);
     if(status)status.textContent=active?'Template active · SLA/soul/paralysis DC '+(10+hd+cha)+' · Fear aura DC '+(14+cha)+' · Spellcaster level '+state.spellcastingLevel:'Demilich template not enabled; innate controls locked.';
     for(const el of panel.querySelectorAll('[data-demi-atwill],[data-demi-active]'))el.disabled=!active;
     for(const el of panel.querySelectorAll('[data-demi-remaining]')){
