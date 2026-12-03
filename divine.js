@@ -140,6 +140,29 @@ function advance27(sheet,skills){
  sheet.audit.unshift(L27_MARK+': approved level 27 Factotum 7; +30,000 XP to 373,339; max HP 324; Legendary Commander. 22 skill points: six core +1 each, Diplomacy +1, Religion +3, Sense Motive +6, Nobility +6. 18 level-based AP; damage, daily spell uses, inspiration, equipment and treasury preserved.');
  return true;
 }
+const L28_MARK='AC-L28-1';
+function advance28(sheet,skills,intelligence){
+ const id=sheet?.identity,c=sheet?.combat;
+ if(!id||!c||!id.demilichRules||!Array.isArray(sheet.features)||!Array.isArray(sheet.audit))return false;
+ if([...(sheet.audit||[]),...(sheet.resolvedAudit||[])].some(x=>String(x).startsWith(L28_MARK)))return false;
+ if(Number(id.characterLevel)!==27||String(id.characterClass).replace(/\s*\/\s*/g,' / ').trim()!==BUILD+'7'||Number(id.divineRank)<6)return false;
+ const xp=Number(id.xp),hp=Number(c.maxHP),targets=[...core.map(k=>[k,30,1]),['diplomacy',30,1],['knowledge-religion',30,1],['sense-motive',6,8],['knowledge-nobility',18,7]],issues=[];
+ if(![373339,394339].includes(xp)||hp!==324||!Number.isFinite(Number(c.currentHP))||Number(c.currentHP)>hp||Number(intelligence)!==49)issues.push('XP, HP or permanent equipped INT differs from verified L27 checkpoint');
+ for(const [k,base,inc] of targets){const n=Number(skills[k]?.ranks);if(!Number.isInteger(n)||n<0||n+inc>31||((core.includes(k)||k==='diplomacy'||k==='knowledge-religion')&&n!==base))issues.push(k+' ranks '+n);}
+ if(issues.length){const note=('Level 28 update deferred; local data preserved. '+issues.join('; ')).slice(0,550);if(!sheet.audit.includes(note))sheet.audit.unshift(note);return false;}
+ for(const [k,base,inc] of targets)skills[k]={...skills[k],ranks:Number(skills[k].ranks)+inc};
+ id.characterLevel=28;id.characterClass=BUILD+'8';id.xp=394339;id.xpNext=406000;id.xpNote='Confirmed +21,000 XP (84,000 party total); 394,339 / 406,000. Level 28 approved.';
+ c.maxHP=336;if(Number(c.currentHP)>0)c.currentHP=Number(c.currentHP)+12;
+ c.actionPoints=19;c.actionNote='19 action points at level 28; no daily rest.';
+ for(const x of sheet.features){if(/^Factotum [1-7]$/.test(x.category))x.category='Factotum 8';if(x.id==='demi-movement')x.effect=x.effect.replace(/\+\d+ insight AC and touch attacks at \d+ HD/g,'+28 insight AC and touch attacks at 28 HD');if(x.id==='undead')x.effect=x.effect.replace(/\d+d12 HD(?: \(\d+ maximum HP\))?/,'28d12 HD (336 maximum HP)');}
+ put(sheet,'factotum-inspiration','Inspiration','Factotum 8','5 inspiration points per encounter; separate from action points.');
+ put(sheet,'factotum-knowledge','Cunning Knowledge','Factotum 8','Spend 1 inspiration for +8 on a trained skill check, once per skill per day.');
+ put(sheet,'factotum-surge','Cunning Surge (Ex)','Factotum 8','Spend 3 inspiration for an extra standard action during your turn. Resolve chosen action and its separate resource costs normally.');
+ for(const [key,n] of [['factotum-arcane-dilettante',1],['factotum-arcane-dilettante-2',2],['factotum-arcane-dilettante-3',3]])put(sheet,key,'Arcane Dilettante (Sp) — spell '+n,'Factotum 8','Three distinct daily sorcerer/wizard spells, at most one 3rd-level; CL 8; one inspiration per use, once daily per selected spell. Separate wizard slots. No XP-cost spells.',1);
+ const p=sheet.features.find(x=>x.id==='factotum-piety');if(p)p.effect='Standard action and 1 inspiration. Heal living or damage undead for 16 + INT modifier; or turn undead as cleric 8. Daily cap 3 + WIS modifier, minimum 1.';
+ sheet.audit.unshift(L28_MARK+': approved L28 Factotum 8; 394,339 XP, max HP 336, equipped INT 50, Cunning Surge, 23 skill points (eight core +1 each, Sense Motive +8, Nobility +7); 19 AP; existing inspiration spending, spell uses, HP deficit, gear and treasury preserved.');
+ return true;
+}
 const skillFocus=(s,k)=>has(s,'salient-skill-focus-'+k)?10+rank(s):0;
 const escape=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const capacity=(s,score,level)=>slots(score,has(s,'salient-divine-spellcasting')).find(x=>x.level===level)?.total??0;
@@ -194,5 +217,5 @@ function render(s,stats,save,refresh,notify){
   d.log=d.log.slice(0,60);save();refresh();
  };
 }
-window.GRIMOIRE_DIVINE={MARK,ASMODEUS_MARK,RELIC_MARK,L27_MARK,advance27,imperium,equipImperium,rank,has,focus,skillFocus,slots,normalize,normalizeEntries,migrate,postAsmodeus,capacity,count,remaining,render};
+window.GRIMOIRE_DIVINE={MARK,ASMODEUS_MARK,RELIC_MARK,L27_MARK,L28_MARK,advance27,advance28,imperium,equipImperium,rank,has,focus,skillFocus,slots,normalize,normalizeEntries,migrate,postAsmodeus,capacity,count,remaining,render};
 })();
