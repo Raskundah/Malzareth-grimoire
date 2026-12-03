@@ -1,0 +1,130 @@
+/* Project Apotheosis: independent divine preparation ledger.
+   Published reference: d20srd.org/srd/divine/divineAbilitiesFeats.htm
+   Campaign checkpoint 3 Dec 2026; local data is not a server-side character record. */
+(() => {
+'use strict';
+const MARK='AC-APOTHEOSIS-L26-1';
+const BUILD='Wizard 5 / Master Specialist 10 / Abjurant Champion 5 / Factotum ';
+const core=['concentration','spellcraft','knowledge-arcana','truespeak','knowledge-planes','use-magic-device'];
+const int=(v,min,max,fallback=0)=>Number.isFinite(Number(v))?Math.max(min,Math.min(max,Math.trunc(Number(v)))):fallback;
+const rank=s=>int(s?.sheet?.identity?.divineRank??0,0,20);
+const has=(s,id)=>rank(s)>0&&s.sheet?.features?.some(f=>f.id===id);
+const focus=(s,school)=>school==='Necromancy'?Math.max(Number(s.necroBonus)||0,has(s,'salient-divine-spellcasting')?1:0):has(s,'salient-divine-spellcasting')?1:0;
+const slots=(score,enabled=true)=>{
+ const mod=Math.floor((int(score,1,99,10)-10)/2);
+ return enabled?Array.from({length:Math.max(0,mod-9)},(_,i)=>({level:i+10,total:2+Math.floor((mod-i-10)/4)})):[];
+};
+const uid=()=>typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID():'divine-'+Date.now()+'-'+Math.random().toString(36).slice(2);
+const clean=(v,n=160)=>String(v??'').slice(0,n);
+function normalizeEntries(raw){return (Array.isArray(raw)?raw:[]).slice(0,1000).filter(e=>e&&typeof e==='object'&&Number.isInteger(Number(e.slotLevel))&&Number(e.slotLevel)>=10&&Number(e.slotLevel)<=44&&clean(e.spellId)).map(e=>({id:clean(e.id)||uid(),spellId:clean(e.spellId),name:clean(e.name),baseLevel:int(e.baseLevel,0,9),slotLevel:int(e.slotLevel,10,44),notes:clean(e.notes,240),used:!!e.used}));}
+function normalize(raw){return {prepared:normalizeEntries(raw?.prepared),restRounds:int(raw?.restRounds,0,9999999),log:(Array.isArray(raw?.log)?raw.log:[]).slice(0,60).map(x=>clean(x,400))};}
+function put(sheet,id,name,category,effect,uses=null){
+ let f=sheet.features.find(x=>x.id===id);
+ if(f){Object.assign(f,{name,category,effect,usesPerDay:uses});return;}
+ sheet.features.push({id,name,category,effect,usesPerDay:uses,usedToday:0,notes:''});
+}
+function migrate(sheet,skills,abilities,intelligence){
+ const id=sheet?.identity,c=sheet?.combat;
+ if(!id||!c||id.demilichRules!==true||!Array.isArray(sheet.features)||!Array.isArray(sheet.audit))return false;
+ if(sheet.audit.some(n=>String(n).startsWith(MARK))||sheet.resolvedAudit?.some(n=>String(n).startsWith(MARK)))return false;
+ const l=Number(id.characterLevel);
+ if(![24,25,26].includes(l)||String(id.characterClass).replace(/\s*\/\s*/g,' / ').trim()!==BUILD+(l-20))return false;
+ const warn=[];
+ const xp=Number(id.xp);
+ if([276499,282499,294339,318339,343339].includes(xp))id.xp=343339;else warn.push('local XP '+xp+' retained; campaign 343339');
+ id.characterLevel=26;id.characterClass=BUILD+'6';id.xpNext=351000;
+ id.xpNote='Godslayer +24,000 and Apotheosis +25,000 from 294,339 = 343,339; level 26 confirmed. '+warn.join('; ');
+ if(id.divineRank==null||id.divineRank===0)id.divineRank=1;else if(id.divineRank!==1)warn.push('existing divine rank '+id.divineRank+' retained');
+ const old=Number(c.maxHP);
+ if([204,288,300,312].includes(old)){c.maxHP=312;if(c.currentHP>0)c.currentHP+=312-old;}
+ else warn.push('local maximum HP '+old+' retained; divine base HP 312');
+ for(const k of core){
+  const r=skills[k]?.ranks;
+  if(r===undefined||[27,28,29].includes(Number(r)))skills[k]={...(skills[k]||{}),ranks:29,extra:skills[k]?.extra??0};
+  else warn.push(k+' '+r+' retained (expected 29)');
+ }
+ for(const [k,expected,known] of [['diplomacy',29,[16,28,29]],['knowledge-religion',27,[4,8,12,27]]]){
+  const r=skills[k]?.ranks;if(r===undefined||known.includes(Number(r)))skills[k]={...(skills[k]||{}),ranks:expected,extra:skills[k]?.extra??0};
+  else warn.push(k+' '+r+' retained (expected '+expected+')');
+ }
+ if(Number(intelligence)!==49)warn.push('local INT '+intelligence+' retained; recorded 49');
+ if(Number(abilities.CHA)!==40)warn.push('local CHA '+abilities.CHA+' retained; recorded 40');
+ put(sheet,'salient-alter-reality','Alter Reality','Salient divine ability','At will: standard-action replication of spells through ninth level; no material or XP expenditure; save DC 20 + divine rank + CHA modifier. Metamagic incurs rest; permanence/creation have separate restrictions. Campaign research permits Moment of Prescience on fixed-DC research checks.');
+ put(sheet,'salient-divine-spellcasting','Divine Spellcasting','Salient divine ability','Above-ninth slots depend on active INT. Use for lower-level or metamagic preparations. All spells benefit from Spell Focus without stacking the same feat; casting does not provoke. Effective wizard casting 20 accepted by DM.');
+ put(sheet,'divine-characteristics','Divine characteristics','Divine rank','Maximized HD; divine rank bonuses on attacks, saves, checks, AC and natural armor; CHA deflection overlaps ring. Rank 1: SR 33, DR 15/epic; acid/cold/electricity immunity; other divine immunities subject to rank rules. Natural 1 no automatic miss or failed save; aura suppressed by default. Retain stronger demilich protections.');
+ put(sheet,'factotum-knowledge','Cunning Knowledge','Factotum 6','Spend 1 inspiration for +6 to a trained skill check, once per skill per day.');
+ put(sheet,'factotum-arcane-dilettante','Arcane Dilettante (Sp) — spell 1','Factotum 6','Two distinct daily spells, at most one 2nd-level; CL 6; one inspiration per use; separate wizard slots.',1);
+ put(sheet,'factotum-arcane-dilettante-2','Arcane Dilettante (Sp) — spell 2','Factotum 6','Second distinct daily spell, at most one of the pair at 2nd level. CL 6; one inspiration per use.',1);
+ put(sheet,'factotum-piety','Opportunistic Piety (Su)','Factotum 6','Standard action and 1 inspiration. Heal living or damage undead for 12 + INT modifier; or turn undead as cleric 6. Daily cap 3 + WIS modifier, minimum 1.',Math.max(1,3+Math.floor((Number(abilities.WIS)-10)/2)));
+ for(const f of sheet.features){
+  if(/^Factotum [1-5]$/.test(f.category))f.category='Factotum 6';
+  if(f.id==='demi-movement')f.effect=f.effect.replace(/\+\d+ insight AC and touch attacks at \d+ HD/g,'+26 insight AC and touch attacks at 26 HD');
+  if(f.id==='undead'&&/\d+d12 HD/.test(f.effect))f.effect=f.effect.replace(/\d+d12 HD(?: \(\d+ maximum HP\))?/,'26d12 HD (312 maximum HP)');
+ }
+ if(sheet.currency){
+  const gp=Number(sheet.currency.gp);
+  if([1868891,1668891,1664691,1764691,1739691,1689691,1614691,1514691].includes(gp))sheet.currency.gp=1514691;
+  else warn.push('local liquid gp '+gp+' retained; campaign 1514691');
+  sheet.currency.notes=('Apotheosis checkpoint: 1,514,691 gp liquid; 250,000 gp project expenditure already included. No new deduction; reserve accounts unchanged. '+String(sheet.currency.notes||'')).slice(0,2000);
+ }
+ const loot=[['godslayer-belt-epic-str','Belt of Epic Strength +10',1000000],['godslayer-headband-epic-int','Headband of Epic Intellect +10',1000000],['godslayer-cloak-epic-res','Cloak of Epic Resistance +7',490000]];
+ if(Array.isArray(sheet.inventory))for(const [key,name,valueGp] of loot)if(!sheet.inventory.some(x=>x.id===key||String(x.name).toLowerCase()===name.toLowerCase()))sheet.inventory.push({id:key,name,category:'Magic item',location:'Retained reserve / not equipped',qty:1,valueGp,weightLb:null,charges:null,maxCharges:null,equipped:false,notes:'Recovered from Arakthos. Retained, unsold and not equipped; do not credit cash.',certainty:'recent-session'});
+ sheet.audit.unshift(MARK+': Factotum 6 / level 26, divine rank 1, Alter Reality and Divine Spellcasting. Religion assumed 8 before levels 25–26, +19 → 27. Current HP deficit, casts, buffs and counters retained; AP allowance at L26 is 18, reconcile current expenditures. Portfolio/domains not finalized.');
+ if(warn.length)sheet.audit.unshift(('Apotheosis reconciliation: '+warn.join('; ')).slice(0,550));
+ return true;
+}
+const escape=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
+const capacity=(s,score,level)=>slots(score,has(s,'salient-divine-spellcasting')).find(x=>x.level===level)?.total??0;
+const count=(s,level)=>s.divine.prepared.filter(x=>x.slotLevel===level).length;
+const remaining=(s,score,level)=>Math.max(0,capacity(s,score,level)-s.divine.prepared.filter(x=>x.slotLevel===level&&x.used).length);
+function render(s,stats,save,refresh,notify){
+ const panel=document.getElementById('divine-preparation');if(!panel)return;
+ const enabled=has(s,'salient-divine-spellcasting'),alter=has(s,'salient-alter-reality'),r=rank(s);
+ panel.hidden=!enabled&&!alter;
+ if(panel.hidden)return;
+ const d=s.divine,score=stats.ab.INT,cha=Math.floor((stats.ab.CHA-10)/2),levels=slots(score,enabled);
+ const total=levels.reduce((n,x)=>n+x.total,0);
+ const before={spell:panel.querySelector('#divine-spell')?.value,slot:panel.querySelector('#divine-slot')?.value,notes:panel.querySelector('#divine-notes')?.value,ar:panel.querySelector('#divine-ar-name')?.value,arLevel:panel.querySelector('#divine-ar-level')?.value,arMeta:panel.querySelector('#divine-ar-meta')?.value,rest:panel.querySelector('#divine-rest-input')?.value};
+ const known=[...s.spells].sort((a,b)=>a.level-b.level||a.name.localeCompare(b.name));
+ const levelSet=[...new Set([...levels.map(x=>x.level),...d.prepared.map(x=>x.slotLevel)])].sort((a,b)=>a-b);
+ const rows=levelSet.map(l=>{
+  const cap=capacity(s,score,l),entries=d.prepared.filter(x=>x.slotLevel===l);
+  const content=entries.map(e=>{
+   const spell=s.spells.find(x=>x.id===e.spellId);
+   const valid=!!spell&&Number(spell.level)===e.baseLevel;
+   const dc=spell?10+spell.level+Math.floor((score-10)/2)+focus(s,spell.school):'—';
+   return '<div class="prep-item '+(e.used?'is-cast':'')+'"><span class="prep-name">'+escape(spell?.name||e.name||'Missing spell')+' · base L'+e.baseLevel+' · DC '+dc+(e.notes?' · '+escape(e.notes):'')+(!valid?' · verify spell record':'')+'</span><button type="button" class="cast-button" data-divine-action="cast" data-key="'+escape(e.id)+'" '+(!e.used&&(!valid||remaining(s,score,l)<1)?'disabled':'')+'>'+(e.used?'Restore':'Cast')+'</button><button type="button" class="remove-prep" data-divine-action="remove" data-key="'+escape(e.id)+'" '+(e.used?'disabled':'')+' aria-label="Remove uncast preparation">×</button></div>';
+  }).join('');
+  return '<div class="reference-card"><strong>Level '+l+' · '+entries.length+' / '+cap+' prepared · '+entries.filter(x=>x.used).length+' cast</strong>'+(entries.length>cap?'<p class="muted small">Over active limit; preserved. Cast capacity is restricted until INT recovers.</p>':'')+content+'</div>';
+ }).join('');
+ panel.innerHTML='<p class="eyebrow">PROJECT APOTHEOSIS</p><h3>Divine casting · rank '+r+'</h3><p class="muted small">Active INT '+score+' · '+total+' additional slots · '+d.prepared.length+' prepared · '+d.prepared.filter(x=>x.used).length+' cast. Independent of ordinary level 0–9 slots, epic spells and innate powers.</p>'+
+ (enabled?'<div class="form-grid"><label class="form-field full">Known spell<select id="divine-spell">'+known.map(x=>'<option value="'+escape(x.id)+'">L'+x.level+' · '+escape(x.name)+'</option>').join('')+'</select></label><label class="form-field">Slot level<select id="divine-slot">'+levels.filter(x=>count(s,x.level)<x.total).map(x=>'<option value="'+x.level+'">'+x.level+' ('+(x.total-count(s,x.level))+' free)</option>').join('')+'</select></label><label class="form-field">Metamagic / preparation note<input id="divine-notes" maxlength="240" placeholder="e.g. Quickened Time Stop"></label></div><p class="muted small">Choose an adequate slot and verify metamagic feats and cost; this tracker does not grant feats. The displayed DC uses base spell level (Heighten adjudicated separately). Higher slots do not change the catalogue or require a specialist spell.</p><button type="button" class="btn btn-outline" data-divine-action="prepare" '+(!levels.some(x=>count(s,x.level)<x.total)||!known.length?'disabled':'')+'>Prepare in divine slot</button><div style="margin-top:12px">'+rows+'</div>':'')+
+ (alter?'<hr><h3>Alter Reality · at will</h3><p class="muted small">Standard action; save DC '+(20+r+cha)+'. No prepared slot, material or XP expenditure. Duplicate any spell through 9th level, including spells outside the spellbook. Record effects manually; metamagic requires rest and does not quicken this ability.</p><div class="form-grid"><label class="form-field full">Replicated spell<input id="divine-ar-name" maxlength="120" placeholder="Moment of Prescience"></label><label class="form-field">Base spell level<select id="divine-ar-level">'+Array.from({length:10},(_,i)=>'<option value="'+i+'">'+i+'</option>').join('')+'</select></label><label class="form-field">Metamagic levels added<input id="divine-ar-meta" type="number" min="0" max="30" value="0"></label></div><button class="btn btn-outline" type="button" data-divine-action="replicate">Record Alter Reality use</button><p class="muted small">Outstanding divine rest: '+d.restRounds+' rounds. During strenuous activity before rest is fulfilled, apply the published restrictions manually. Permanence and creation require separate adjudication.</p><div class="form-grid"><label class="form-field">Rounds<input id="divine-rest-input" type="number" min="1" max="999999" value="1"></label></div><div class="button-row"><button type="button" class="btn btn-outline" data-divine-action="rest">Record completed rest</button><button type="button" class="btn btn-outline" data-divine-action="add-rest">Record additional adjudicated rest</button></div><details><summary>Recent divine use log</summary><p style="white-space:pre-wrap">'+escape(d.log.join('\n')||'No uses recorded.')+'</p></details>':'');
+ for(const [key,id] of Object.entries({spell:'divine-spell',slot:'divine-slot',notes:'divine-notes',ar:'divine-ar-name',arLevel:'divine-ar-level',arMeta:'divine-ar-meta',rest:'divine-rest-input'})){
+  const el=panel.querySelector('#'+id);if(el&&before[key]!==undefined){if(el.tagName!=='SELECT'||[...el.options].some(o=>o.value===before[key]))el.value=before[key];}
+ }
+ panel.onclick=e=>{
+  const b=e.target.closest('[data-divine-action]');if(!b)return;const action=b.dataset.divineAction;const val=id=>panel.querySelector('#'+id)?.value;
+  if(action==='prepare'){
+   const sp=s.spells.find(x=>x.id===val('divine-spell')),l=Number(val('divine-slot'));
+   if(!enabled||!sp||count(s,l)>=capacity(s,score,l))return;
+   d.prepared.push({id:uid(),spellId:sp.id,name:sp.name,baseLevel:sp.level,slotLevel:l,notes:clean(val('divine-notes'),240),used:false});
+  }else if(action==='cast'||action==='remove'){
+   const item=d.prepared.find(x=>x.id===b.dataset.key);if(!item||!enabled)return;
+   if(action==='remove'){if(item.used)return;d.prepared=d.prepared.filter(x=>x!==item);}
+   else {if(item.used){if(!confirm('Undo this recorded cast?'))return;}else if(remaining(s,score,item.slotLevel)<1||!s.spells.some(x=>x.id===item.spellId&&x.level===item.baseLevel))return;item.used=!item.used;}
+  }else if(action==='replicate'){
+   const n=clean(val('divine-ar-name'),120).trim(),l=int(val('divine-ar-level'),0,9),m=int(val('divine-ar-meta'),0,30);
+   if(!alter||!n){notify('Enter the spell to replicate.');return;}if(m&&d.restRounds){notify('Complete outstanding divine rest before another rest-requiring use.');return;}
+   d.restRounds+=m;d.log.unshift(n+' (L'+l+', DC '+(20+r+cha)+(m?', '+m+' rounds rest':'')+')');panel.querySelector('#divine-ar-name').value='';
+  }else if(action==='rest'||action==='add-rest'){
+   const n=int(val('divine-rest-input'),1,999999,1);
+   if(action==='add-rest'&&d.restRounds){notify('Resolve outstanding divine rest first.');return;}
+   d.restRounds=action==='rest'?Math.max(0,d.restRounds-n):n;
+   d.log.unshift((action==='rest'?'Completed ':'Required ')+n+' rounds of divine rest.');
+  }else return;
+  d.log=d.log.slice(0,60);save();refresh();
+ };
+}
+window.GRIMOIRE_DIVINE={MARK,rank,has,focus,slots,normalize,normalizeEntries,migrate,capacity,count,remaining,render};
+})();

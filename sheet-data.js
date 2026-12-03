@@ -224,6 +224,7 @@ function normalize(input){
    /^diminutive$/i.test(String(id.size||'').trim())&&
    featureIds.has('demi-trap-soul')&&featureIds.has('demi-transference');
  original.identity.demilichRules=id.demilichRules===true||recoveredDemilich;
+ original.identity.divineRank=id.divineRank===null||id.divineRank===undefined?null:n(id.divineRank,0,0,20);
  for(const k of ['maxHP','currentHP','tempHP','speedFt','bab','naturalArmor','enhanceNatural','deflection','armorMisc','shieldMisc','saveResistance','initiativeMisc','attackMisc','actionPoints'])
    original.combat[k]=n(c[k],original.combat[k],k==='currentHP'?-999:-200,100000);
  for(const k of ['damageNotes','conditions','attackNotes','defencesNotes','actionNote'])original.combat[k]=str(c[k],original.combat[k],2000);

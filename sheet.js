@@ -29,20 +29,22 @@
     const vulnerable=demi?1:0;
     const epicAttack=Math.max(0,Math.ceil((sheet().identity.characterLevel-20)/2)),epicSave=Math.max(0,Math.floor((sheet().identity.characterLevel-20)/2));
     const haste=b.haste,mage=b.armor,shield=b.shield;
-    const ac=10+dex+c.naturalArmor+c.enhanceNatural+c.deflection+
+    const rank=window.GRIMOIRE_DIVINE?.rank(s)||0,divine=sheet().identity.divineRank!==null&&sheet().identity.divineRank!==undefined;
+    const deflection=divine?Math.max(c.deflection,cha,0):c.deflection;
+    const ac=10+dex+c.naturalArmor+c.enhanceNatural+deflection+2*rank+
       c.armorMisc+c.shieldMisc+haste+mage+shield+b.natural+b.acLuck+b.insightAC+size+insight-vulnerable;
-    const touch=10+dex+c.deflection+haste+b.acLuck+b.insightAC+size+insight-vulnerable;
-    const flat=10+c.naturalArmor+c.enhanceNatural+c.deflection+
+    const touch=10+dex+deflection+rank+haste+b.acLuck+b.insightAC+size+insight-vulnerable;
+    const flat=10+c.naturalArmor+c.enhanceNatural+deflection+2*rank+
       c.armorMisc+c.shieldMisc+mage+shield+b.natural+b.acLuck+b.insightAC+size+insight-vulnerable;
     const saves={
-      fort:c.baseSaves.fort+c.saveResistance+c.saveMisc.fort+epicSave+b.fort,
-      ref:c.baseSaves.ref+dex+c.saveResistance+c.saveMisc.ref+epicSave+b.ref,
-      will:c.baseSaves.will+wis+c.saveResistance+c.saveMisc.will+epicSave+b.will
+      fort:c.baseSaves.fort+c.saveResistance+c.saveMisc.fort+epicSave+rank+b.fort,
+      ref:c.baseSaves.ref+dex+c.saveResistance+c.saveMisc.ref+epicSave+rank+b.ref,
+      will:c.baseSaves.will+wis+c.saveResistance+c.saveMisc.will+epicSave+rank+b.will
     };
     const speed=demi?180:c.speedFt;
-    return {ac,touch,flat,saves,demi,size,insight,
-      initiative:api.checkModifiers().total,melee:c.bab+epicAttack+str+c.attackMisc+b.attack+size+insight,
-      ranged:c.bab+epicAttack+dex+c.attackMisc+b.attack+size+insight,grapple:c.bab+epicAttack+str+(demi?-12:0),
+    return {ac,touch,flat,saves,demi,size,insight,rank,deflection,divine,
+      initiative:api.checkModifiers().total,melee:c.bab+epicAttack+rank+str+c.attackMisc+b.attack+size+insight,
+      ranged:c.bab+epicAttack+rank+dex+c.attackMisc+b.attack+size+insight,grapple:c.bab+epicAttack+rank+str+(demi?-12:0),
       speedFt:haste?Math.min(2*speed,speed+30):speed,
       lichDC:10+(demi?hd:Math.floor(hd/2))+cha,fearDC:demi?14+cha:10+Math.floor(hd/2)+cha,haste,mage,shield};
   }
@@ -65,7 +67,7 @@
     const previous=Math.max(0,Math.trunc((id.characterLevel-1)*id.characterLevel*500));
     const progress=Math.max(0,Math.min(100,100*(done-previous)/Math.max(1,next-previous)));
     $('sheet-identity').innerHTML=`<div><p class="overline">${esc(id.title)} · ${esc(id.era)}</p><h3>${esc(id.name)}</h3>
-      <p class="muted">${esc(id.race)} · ${esc(id.characterClass)} · ${esc(id.alignment)}</p>
+      <p class="muted">${esc(id.race)} · ${esc(id.characterClass)} · ${esc(id.alignment)}${id.divineRank!==null&&id.divineRank!==undefined?' · Divine rank '+esc(id.divineRank):''}</p>
       <p class="muted small">${esc(id.origin)} · ${esc(id.size)} · ${esc(id.campaign)}</p></div>
       <div class="sheet-xp"><strong>Level ${esc(id.characterLevel)}</strong><span>${esc(id.xp.toLocaleString('en-GB'))} / ${esc(id.xpNext.toLocaleString('en-GB'))} XP</span>
       <div class="meter-track"><div class="meter-fill" style="width:${progress}%"></div></div><small class="muted">${esc(id.xpNote)}</small></div>`;
@@ -119,11 +121,11 @@
       ${hp<=0?'<p class="sheet-warning">At 0 HP, an undead creature is destroyed under standard rules.</p>':''}`;
     $('sheet-temp-hp').value=temp;
     $('sheet-action-points').value=c.actionPoints;
-    $('sheet-defences').innerHTML=`<div class="sheet-summary compact">${stat('Armour Class',x.ac)}${stat('Touch AC',x.touch)}${stat('Flat-footed AC',c.buffs.foresight?'Not flat-footed':x.flat,c.buffs.foresight?'Foresight active':'')}${stat('Damage Reduction',x.demi?'15/epic AND bludgeoning':'15/ bludgeoning + magic')}</div>${x.demi?`<p class="muted small">Demilich: +${x.size} size and +${x.insight} insight to AC (normal, touch and flat-footed). Dusty Rose insight is superseded, and the −1 Vulnerable flaw remains. Remove any manually duplicated insight/size adjustments.</p>`:''}`;
+    $('sheet-defences').innerHTML=`<div class="sheet-summary compact">${stat('Armour Class',x.ac)}${stat('Touch AC',x.touch)}${stat('Flat-footed AC',c.buffs.foresight?'Not flat-footed':x.flat,c.buffs.foresight?'Foresight active':'')}${stat('Damage Reduction',x.demi?(x.rank?'15/epic (divine) + template':'15/epic AND bludgeoning'):'15/ bludgeoning + magic')}${x.divine?stat('Divine rank',x.rank,'SR '+(32+x.rank)+' · deflection +'+x.deflection):''}</div>${x.demi?`<p class="muted small">Demilich: +${x.size} size and +${x.insight} insight to AC (normal, touch and flat-footed). Dusty Rose insight is superseded, and the −1 Vulnerable flaw remains. Remove any manually duplicated insight/size adjustments.</p>`:''}`;
     for(const [key,val] of Object.entries(c.buffs))document.querySelectorAll('[data-sheet-buff="'+key+'"]').forEach(el=>el.checked=val);
     const b=api.activeBuffStats();const summary=$('sheet-active-buff-summary');if(summary){const signedDelta=n=>n>=0?'+'+n:String(n);summary.textContent='Net modifiers: armour '+signedDelta(b.armor)+', shield '+signedDelta(b.shield)+', natural armour '+signedDelta(b.natural)+', dodge '+signedDelta(b.haste)+', AC luck '+signedDelta(b.acLuck)+'. INT '+b.ab.INT+' · DEX '+b.ab.DEX+' · WIS '+b.ab.WIS+' · CL '+b.cl+'/'+b.necroCL+' (Necromancy). '+(b.srCheck?'Assay Spell Resistance: +10 vs chosen target only.':'');}
     const init=api.checkModifiers();
-    $('sheet-attacks').innerHTML=`<div class="sheet-summary compact">${stat('Initiative',signed(x.initiative),'DEX '+signed(init.dex)+' · INT '+signed(init.brains)+' · feat '+signed(init.featBonus)+' · competence '+signed(init.competence)+' · luck '+signed(init.luck)+' · Nerveskitter '+signed(init.nerveskitter)+(init.manual?' · manual '+signed(init.manual):'')+(init.override?' · legacy adjustment '+signed(init.legacyAdjustment):''))}${stat('Base BAB',signed(c.bab),'Epic attack '+signed(Math.max(0,Math.ceil((sheet().identity.characterLevel-20)/2))))}${stat('Melee touch',signed(x.melee))}${stat('Ranged touch',signed(x.ranged))}${stat('Grapple',signed(x.grapple))}${stat(x.demi?'Soul / paralysis / SLA DC':'Lich ability DC',x.lichDC)}</div>
+    $('sheet-attacks').innerHTML=`<div class="sheet-summary compact">${stat('Initiative',signed(x.initiative),'DEX '+signed(init.dex)+' · INT '+signed(init.brains)+' · feat '+signed(init.featBonus)+' · competence '+signed(init.competence)+' · luck '+signed(init.luck)+' · Nerveskitter '+signed(init.nerveskitter)+(init.manual?' · manual '+signed(init.manual):'')+(init.override?' · legacy adjustment '+signed(init.legacyAdjustment):'')+(init.divine?' · divine '+signed(init.divine):''))}${stat('Base BAB',signed(c.bab),'Epic attack '+signed(Math.max(0,Math.ceil((sheet().identity.characterLevel-20)/2))))}${stat('Melee touch',signed(x.melee))}${stat('Ranged touch',signed(x.ranged))}${stat('Grapple',signed(x.grapple))}${stat(x.demi?'Soul / paralysis / SLA DC':'Lich ability DC',x.lichDC)}</div>
       <div class="sheet-summary compact">${stat('Fortitude',signed(x.saves.fort))}${stat('Reflex',signed(x.saves.ref))}${stat('Will',signed(x.saves.will))}</div>
       <p class="muted small">${x.demi?`Negative energy skull touch: 10d6+20, no damage save; paralysis Fort DC ${x.lichDC}. Trap the Soul and SLA saves DC ${x.lichDC}. Fear aura Will DC ${x.fearDC} (targets below 5 HD). Touch rolls include +${x.size} size and +${x.insight} insight; grapple includes −12 size.`:`Negative energy touch: 1d8+5; Will DC ${x.lichDC} halves. Paralysing touch: Fort DC ${x.lichDC}. Fear aura: Will DC ${x.lichDC} (targets below 5 HD).`}</p>
       ${x.haste?'<p class="muted small">Haste active: +1 attack rolls, +1 Reflex, +1 dodge AC, +30 ft speed (max double); one extra attack with a weapon on full attack, not an extra spell.</p>':''}
@@ -262,7 +264,7 @@
       const max=x.usesPerDay,used=whole(x.usedToday,0,0,9999);
       const limited=max!==null;
       const usage=limited?`<span class="sheet-usage">${used}/${max} used today</span>`:'';
-      const factotumDaily=kind==='features'&&x.id==='factotum-arcane-dilettante';
+      const factotumDaily=kind==='features'&&['factotum-arcane-dilettante','factotum-arcane-dilettante-2','factotum-piety'].includes(x.id);
       const buttons=factotumDaily?'<span class="muted small">Use the Factotum tracker in Notes</span>':limited?`<button type="button" data-sheet-action="spend-use" data-kind="${kind}" data-id="${esc(x.id)}" ${used>=max?'disabled':''}>Use</button><button type="button" data-sheet-action="restore-use" data-kind="${kind}" data-id="${esc(x.id)}" ${used<=0?'disabled':''}>Restore</button>`:'';
       return `<article class="sheet-ability-card"><div><strong>${esc(x.name)}</strong><span class="muted small">${esc(kind==='feats'?x.kind+' · '+x.source:x.category)}</span>
         <p>${esc(kind==='feats'?x.effect:x.effect)}</p>${x.notes?`<p class="muted small">${esc(x.notes)}</p>`:''}${usage}

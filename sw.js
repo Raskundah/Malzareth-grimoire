@@ -1,10 +1,10 @@
 /* Network-first while online; cached grimoire remains available offline.
    The old cache-first strategy could indefinitely serve outdated spell lists
    on installed phones even after GitHub Pages had published new files. */
-const CACHE = 'malzareth-grimoire-cache-v61';
+const CACHE = 'malzareth-grimoire-cache-v62';
 const ASSETS = [
-  './','./index.html','./styles.css','./styles.css?v=53','./data.js','./data.js?v=61','./bulk-level78.js','./slots.js','./app.js','./app.js?v=61',
-  './manifest.webmanifest','./icons/grimoire.svg','./dice.js','./skills.js','./skills.js?v=52','./sheet-data.js','./sheet-data.js?v=53','./sheet.js','./sheet.js?v=58','./spell-reference.js','./spell-details.js','./spell-details.js?v=57','./spell-facts.js','./spell-tags.js','./combat.js','./combat.js?v=51','./companions.js'
+  './','./index.html','./styles.css','./styles.css?v=53','./data.js','./data.js?v=61','./bulk-level78.js','./slots.js','./divine.js','./divine.js?v=62','./app.js','./app.js?v=62',
+  './manifest.webmanifest','./icons/grimoire.svg','./dice.js','./skills.js','./skills.js?v=62','./sheet-data.js','./sheet-data.js?v=62','./sheet.js','./sheet.js?v=62','./spell-reference.js','./spell-details.js','./spell-details.js?v=57','./spell-facts.js','./spell-tags.js','./combat.js','./combat.js?v=62','./companions.js'
 ];
 
 self.addEventListener('install', event => {

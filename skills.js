@@ -114,8 +114,9 @@
     const ability=skill.ability?mod(abilityScore(skill.ability,s)):0;
     const historical=skill.total-skill.ranks-(skill.ability?mod(BASE_ABILITIES[skill.ability]):0);
     const brainsBonus=['STR','DEX'].includes(skill.ability)?brains:0;
-    const bonus=ranks+ability+historical+extra+racial+size+brainsBonus+b.skillLuck+checks.prism;
-    const parts=[ranks+' ranks',skill.ability+' '+signed(ability),historical?'recorded bonuses '+signed(historical):'',racial?'demilich racial increment '+signed(racial):'',size?'size '+signed(size):'',brainsBonus?'Brains over Brawn '+signed(brainsBonus):'',checks.prism?'Pale Green Prism '+signed(checks.prism):'',b.skillLuck?'Prayer '+signed(b.skillLuck):'',extra?'manual '+signed(extra):''].filter(Boolean).join(' · ');
+    const divine=window.GRIMOIRE_DIVINE?.rank(s)||0;
+    const bonus=ranks+ability+historical+extra+racial+size+brainsBonus+b.skillLuck+checks.prism+divine;
+    const parts=[ranks+' ranks',skill.ability+' '+signed(ability),historical?'recorded bonuses '+signed(historical):'',racial?'demilich racial increment '+signed(racial):'',size?'size '+signed(size):'',brainsBonus?'Brains over Brawn '+signed(brainsBonus):'',checks.prism?'Pale Green Prism '+signed(checks.prism):'',b.skillLuck?'Prayer '+signed(b.skillLuck):'',divine?'Divine '+signed(divine):'',extra?'manual '+signed(extra):''].filter(Boolean).join(' · ');
     return {bonus,ranks,extra,trainedOnly:!!skill.trainedOnly,canRoll:!skill.trainedOnly||ranks>0,parts};
   }
   function render(){

@@ -19,7 +19,7 @@
     const epic=Math.max(0,Math.ceil(((s.sheet?.identity?.characterLevel||20)-20)/2));
     const demi=s.sheet?.identity?.demilichRules===true;
     const sizeInsight=demi?4+Math.max(1,Math.trunc(Number(s.sheet.identity.characterLevel)||21)):0;
-    const b=api.activeBuffStats();const base=c.bab+epic+mod(b.ab[ability])+c.attackMisc+b.attack+sizeInsight;
+    const b=api.activeBuffStats();const base=c.bab+epic+mod(b.ab[ability])+c.attackMisc+b.attack+sizeInsight+(window.GRIMOIRE_DIVINE?.rank(s)||0);
     const situational=Math.max(-100,Math.min(100,Math.trunc(Number($('combat-attack-mod').value)||0)));
     return base+situational+(kind==='melee' && $('combat-spectral-hand').checked?2:0);
   }
