@@ -98,6 +98,21 @@ function postAsmodeus(sheet){
  sheet.audit.unshift(ASMODEUS_MARK+': all four lesser deities rank 6. Eight locked salient selections; no avatar created, no relic equipped, no domains or portfolios finalized. XP, level, HP, equipment, ability scores, spell preparations, buffs and daily counters preserved. '+warnings.join('; '));
  return true;
 }
+const RELIC_MARK='AC-INFERNAL-RELICS-1';
+const imperium=s=>!!s?.sheet?.inventory?.some(x=>x.id==='infernal-imperium'&&x.qty>0&&x.equipped&&/^wielded/i.test(x.location));
+function equipImperium(sheet){
+ const id=sheet?.identity;
+ if(!id||Number(id.characterLevel)!==26||Number(id.divineRank)<6||id.demilichRules!==true||!Array.isArray(sheet.inventory)||!Array.isArray(sheet.features)||!Array.isArray(sheet.audit))return false;
+ if([...(sheet.audit||[]),...(sheet.resolvedAudit||[])].some(x=>String(x).startsWith(RELIC_MARK)))return true;
+ let relic=sheet.inventory.find(x=>x.id==='infernal-imperium'||/^imperium(?: sceptre)?$/i.test(String(x.name).trim()));
+ if(!relic){relic={id:'infernal-imperium',name:'Imperium sceptre',category:'Artifact / relic',qty:1,valueGp:null,weightLb:null,charges:1,maxCharges:1,recharge:'daily',certainty:'recorded',notes:'+4 arcane caster level; separate +4 on checks to overcome spell resistance; +30 competence Diplomacy and Intimidate (does not stack with other competence bonuses). Restore one expended prepared spell of level 9 or lower per day; record the restoration and spend one use manually. Bespoke campaign relic; no infernal allegiance required. No additional weapon enhancement assumed.'};sheet.inventory.push(relic);}
+ if(relic.qty<1)return false;
+ relic.id='infernal-imperium';relic.equipped=true;relic.location='Wielded / primary sceptre';
+ for(const x of sheet.inventory)if(x!==relic&&x.equipped&&/^wielded/i.test(x.location)){x.equipped=false;x.location='Carried / backup weapon';}
+ put(sheet,'asmodeus-settlement','Asmodeus settlement — relics equipped','Campaign record','User confirmed all four negotiated relics equipped: Imperium sceptre (Malzareth), Dominion’s End (Vara), Last Whisper (Sylrissa), Codex of First Principles (Voss). Seven archives for Vaelthar scholars; treaty scrutiny and portfolios/domains remain separate. No allegiance or Asmodeus ascension commitment. Arakthos original spark and stripped soul secured. No sale or treasury charge.');
+ sheet.audit.unshift(RELIC_MARK+': Imperium equipped; Staff of Power and other wielded weapons retained as backup, no sale. +4 arcane CL and separate +4 SR check; +30 competence Diplomacy/Intimidate replaces smaller competence bonus. One daily restoration use tracked independently. No spells restored, no HP, XP or treasury changes.');
+ return true;
+}
 const skillFocus=(s,k)=>has(s,'salient-skill-focus-'+k)?10+rank(s):0;
 const escape=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const capacity=(s,score,level)=>slots(score,has(s,'salient-divine-spellcasting')).find(x=>x.level===level)?.total??0;
@@ -152,5 +167,5 @@ function render(s,stats,save,refresh,notify){
   d.log=d.log.slice(0,60);save();refresh();
  };
 }
-window.GRIMOIRE_DIVINE={MARK,ASMODEUS_MARK,rank,has,focus,skillFocus,slots,normalize,normalizeEntries,migrate,postAsmodeus,capacity,count,remaining,render};
+window.GRIMOIRE_DIVINE={MARK,ASMODEUS_MARK,RELIC_MARK,imperium,equipImperium,rank,has,focus,skillFocus,slots,normalize,normalizeEntries,migrate,postAsmodeus,capacity,count,remaining,render};
 })();

@@ -118,8 +118,10 @@
     const brainsBonus=['STR','DEX'].includes(skill.ability)?brains:0;
     const divine=window.GRIMOIRE_DIVINE?.rank(s)||0;
     const salient=window.GRIMOIRE_DIVINE?.skillFocus(s,skill.id)||0;
-    const bonus=ranks+ability+historical+extra+racial+size+brainsBonus+b.skillLuck+checks.prism+divine+divineSynergy+salient;
-    const parts=[ranks+' ranks',skill.ability+' '+signed(ability),historical?'recorded bonuses '+signed(historical):'',racial?'demilich racial increment '+signed(racial):'',size?'size '+signed(size):'',brainsBonus?'Brains over Brawn '+signed(brainsBonus):'',checks.prism?'Pale Green Prism '+signed(checks.prism):'',b.skillLuck?'Prayer '+signed(b.skillLuck):'',divine?'Divine '+signed(divine):'',divineSynergy?'Divine synergy '+signed(divineSynergy):'',salient?'Divine Skill Focus '+signed(salient):'',extra?'manual '+signed(extra):''].filter(Boolean).join(' · ');
+    const relic=window.GRIMOIRE_DIVINE?.imperium(s)&&['diplomacy','intimidate'].includes(skill.id)?30:0;
+    const competence=Math.max(checks.prism||0,relic);
+    const bonus=ranks+ability+historical+extra+racial+size+brainsBonus+b.skillLuck+competence+divine+divineSynergy+salient;
+    const parts=[ranks+' ranks',skill.ability+' '+signed(ability),historical?'recorded bonuses '+signed(historical):'',racial?'demilich racial increment '+signed(racial):'',size?'size '+signed(size):'',brainsBonus?'Brains over Brawn '+signed(brainsBonus):'',relic?'Imperium competence '+signed(competence):checks.prism?'Pale Green Prism '+signed(checks.prism):'',b.skillLuck?'Prayer '+signed(b.skillLuck):'',divine?'Divine '+signed(divine):'',divineSynergy?'Divine synergy '+signed(divineSynergy):'',salient?'Divine Skill Focus '+signed(salient):'',extra?'manual '+signed(extra):''].filter(Boolean).join(' · ');
     return {bonus,ranks,extra,trainedOnly:!!skill.trainedOnly,canRoll:!skill.trainedOnly||ranks>0,parts};
   }
   function render(){
