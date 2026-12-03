@@ -1699,6 +1699,16 @@
     a.download=`malzareth-grimoire-${new Date().toISOString().slice(0,10)}.json`;
     document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Grimoire backup exported.');
   }
+  function archiveMigrationCopies(){
+    try{
+      const keys=Array.from({length:localStorage.length},(_,i)=>localStorage.key(i)).filter(k=>k&&k.startsWith(STORAGE_KEY+'-pre-')&&k.endsWith('-backup'));
+      if(!keys.length){toast('No historical migration copies to archive.');return;}
+      const entries=keys.map(key=>({key,data:localStorage.getItem(key)}));
+      const blob=new Blob([JSON.stringify({format:'grimoire-migration-archive-v1',entries},null,2)],{type:'application/json'});
+      const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='grimoire-historical-safety-copies.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+      if(confirm('After checking that the historical safety-copy archive was downloaded successfully, remove '+keys.length+' old migration copies from this browser? The active grimoire will not be deleted.')){for(const k of keys)localStorage.removeItem(k);toast('Old migration copies removed. Import the repaired backup or reopen online.');}else toast('Historical copies retained.');
+    }catch(e){toast('Could not archive historical copies. Active grimoire retained.');}
+  }
   async function importBackup(file){
     if(!file)return;
     try{
@@ -1706,7 +1716,9 @@
       const parsed=JSON.parse(await file.text());
       const next=normalizeData(parsed);
       if(!confirm(`Import backup containing ${next.spells.length} spells? This replaces the current device's grimoire. Export your current data first if needed.`))return;
-      state=next;persist();$('#journal-notes').value=state.journal;render();toast('Grimoire imported successfully.');
+      next.lastSaved=new Date().toISOString();
+      try{localStorage.setItem(STORAGE_KEY,JSON.stringify(next));}catch(e){throw new Error('Browser storage full or unavailable. Active record retained. Archive old safety copies and retry.');}
+      state=next;$('#journal-notes').value=state.journal;render();toast('Grimoire imported and saved locally.');
     }catch(error){toast(`Import failed: ${error.message}`);}finally{$('#import-file').value='';}
   }
   function restoreDefaults(){
@@ -1835,6 +1847,7 @@
   $('#load-preset').addEventListener('click',loadPreset);
   $('#delete-preset').addEventListener('click',deletePreset);
   $('#export-data').addEventListener('click',exportBackup);
+  $('#archive-safety-copies')?.addEventListener('click',archiveMigrationCopies);
   $('#import-data').addEventListener('click',()=>$('#import-file').click());
   $('#import-file').addEventListener('change',e=>importBackup(e.target.files?.[0]));
   $('#restore-defaults').addEventListener('click',restoreDefaults);

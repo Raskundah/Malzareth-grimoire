@@ -18,14 +18,14 @@
   <script defer src="./spell-details.js?v=57"></script>
   <script defer src="./spell-facts.js"></script>
   <script defer src="./spell-tags.js"></script>
-  <script defer src="./sheet-data.js?v=66"></script>
+  <script defer src="./sheet-data.js?v=67"></script>
   <script defer src="./slots.js"></script>
-  <script defer src="./divine.js?v=66"></script>
-  <script defer src="./app.js?v=66"></script>
+  <script defer src="./divine.js?v=67"></script>
+  <script defer src="./app.js?v=67"></script>
   <script defer src="./dice.js"></script>
-  <script defer src="./skills.js?v=66"></script>
-  <script defer src="./sheet.js?v=66"></script>
-  <script defer src="./combat.js?v=66"></script>
+  <script defer src="./skills.js?v=67"></script>
+  <script defer src="./sheet.js?v=67"></script>
+  <script defer src="./combat.js?v=67"></script>
   <script defer src="./companions.js"></script>
   <title>Malzareth's Grimoire · The Ashen Crown</title>
 </head>
@@ -34,7 +34,7 @@
   <div id="app" class="app-shell">
     <header class="site-header">
       <div class="brand-lockup"><div class="sigil" aria-hidden="true">✶</div><div><p class="overline">THE ASHEN CROWN</p><h1>Malzareth's <em>Grimoire</em></h1></div></div>
-      <div class="header-side"><span class="edition">GRIMOIRE · v66</span><button class="btn btn-small btn-outline" id="header-add" type="button">＋ <span>Add a spell</span></button></div>
+      <div class="header-side"><span class="edition">GRIMOIRE · v67</span><button class="btn btn-small btn-outline" id="header-add" type="button">＋ <span>Add a spell</span></button></div>
     </header>
 
     <section class="hero" aria-label="Character profile">
@@ -263,7 +263,7 @@
           <p class="muted small">Daily slots = base wizard progression + Intelligence bonus + one Necromancy specialist slot at each available level.</p>
           <div id="slot-breakdown" class="slot-breakdown" aria-live="polite"></div>
           <div id="manual-slot-section" hidden><p class="muted small">Manual override: adjust slots for house rules, temporary effects, or other bonuses.</p><div id="slot-controls" class="slot-controls"></div></div></div></div></details>
-          <details class="grimoire-fold" data-fold-key="notes-backups"><summary>Save / transfer grimoire</summary><div class="fold-content"><div class="settings-card"><h3>Save or transfer your grimoire</h3><p class="muted small">Your personal edits, preparation and cast history are stored locally on this device. Export a JSON backup to move between phone and PC.</p><div class="button-row"><button id="export-data" class="btn btn-accent" type="button">↓ Export backup</button><button id="import-data" class="btn btn-outline" type="button">↑ Import backup</button><input id="import-file" type="file" accept="application/json,.json" hidden></div><div class="divider"></div><button id="restore-defaults" class="btn btn-danger" type="button">Reset to campaign starting record</button></div></div></details>
+          <details class="grimoire-fold" data-fold-key="notes-backups"><summary>Save / transfer grimoire</summary><div class="fold-content"><div class="settings-card"><h3>Save or transfer your grimoire</h3><p class="muted small">Your personal edits, preparation and cast history are stored locally on this device. Export a JSON backup to move between phone and PC.</p><div class="button-row"><button id="export-data" class="btn btn-accent" type="button">↓ Export backup</button><button id="import-data" class="btn btn-outline" type="button">↑ Import backup</button><input id="import-file" type="file" accept="application/json,.json" hidden></div><div class="divider"></div><p class="muted small">If storage is full, export historical migration copies before removing them. This does not delete your current grimoire.</p><button id="archive-safety-copies" class="btn btn-outline" type="button">Archive old safety copies</button><div class="divider"></div><button id="restore-defaults" class="btn btn-danger" type="button">Reset to campaign starting record</button></div></div></details>
           <div class="reference-card"><p class="overline">ARCHIVIST'S NOTE</p><p><b>Record quality matters.</b> The original 44 spells are explicitly listed in the level-11 spellbook. Six appear in later post-lich preparations. Ten Mother Cyst spells are granted through the feat and do not need to be copied into the spellbook; the original sources are retained in each record.</p><p>Removed from the active record: <i>Vampiric Touch</i> and <i>Ray of Exhaustion</i>. Spells on wands and staffs do not automatically count as learned.</p></div>
         </section>
       </main>
