@@ -189,15 +189,15 @@
   const FACTOTUM_FIRST=["Alarm","Endure Elements","Hold Portal","Protection from Chaos","Protection from Evil","Protection from Good","Protection from Law","Shield","Grease","Mage Armor","Mount","Obscuring Mist","Summon Monster I","Unseen Servant","Comprehend Languages","Detect Secret Doors","Detect Undead","Identify","True Strike","Charm Person","Hypnotism","Sleep","Burning Hands","Magic Missile","Shocking Grasp","Color Spray","Disguise Self","Magic Aura","Silent Image","Ventriloquism","Cause Fear","Chill Touch","Ray of Enfeeblement","Animate Rope","Enlarge Person","Erase","Expeditious Retreat","Feather Fall","Jump","Magic Weapon","Reduce Person","Benign Transposition","Nerveskitter","Backbiter","Ray of Clumsiness","Swift Expeditious Retreat","Critical Strike","Golem Strike"];
   const FACTOTUM_SECOND=['Alter Self','Blur','Bull’s Strength','Cat’s Grace','Darkvision','Detect Thoughts','Eagle’s Splendor','False Life','Fox’s Cunning','Glitterdust','Invisibility','Knock','Levitate','Mirror Image','Owl’s Wisdom','Protection from Arrows','Resist Energy','Rope Trick','See Invisibility','Spider Climb','Web','Whispering Wind'];
   const factotumSpellLevel=n=>FACTOTUM_CANTRIPS.includes(n)?0:FACTOTUM_FIRST.includes(n)?1:FACTOTUM_SECOND.includes(n)?2:-1;
-  const factotumSpellAllowed=(n,l,other='')=>factotumSpellLevel(n)>=0&&factotumSpellLevel(n)<=(l>=5?2:l>=3?1:0)&&n!==other&&!(l>=5&&factotumSpellLevel(n)===2&&factotumSpellLevel(other)===2);
-  const factotumChoices=(l,other='')=>[...FACTOTUM_CANTRIPS,...(l>=3?FACTOTUM_FIRST:[]),...(l>=5?FACTOTUM_SECOND:[])].filter(n=>factotumSpellAllowed(n,l,other));
+  const factotumSpellAllowed=(n,l,...others)=>factotumSpellLevel(n)>=0&&factotumSpellLevel(n)<=(l>=5?2:l>=3?1:0)&&!others.includes(n)&&!(l>=5&&factotumSpellLevel(n)===2&&others.some(x=>factotumSpellLevel(x)===2));
+  const factotumChoices=(l,...others)=>[...FACTOTUM_CANTRIPS,...(l>=3?FACTOTUM_FIRST:[]),...(l>=5?FACTOTUM_SECOND:[])].filter(n=>factotumSpellAllowed(n,l,...others));
   function factotumLevel(sheet){const m=String(sheet?.identity?.characterClass||'').match(/\bFactotum\s+(\d+)\b/i);return m?Number(m[1]):0;}
   function normalizeFactotum(raw){
     const x=raw&&typeof raw==='object'?raw:{};
     const used=Array.isArray(x.knowledgeUsed)?[...new Set(x.knowledgeUsed.filter(k=>FACTOTUM_SKILLS.some(s=>s[0]===k)))]:[];
     const choices=factotumSpellLevel(x.cantrip)>=0?x.cantrip:'';
     const log=Array.isArray(x.history)?x.history.filter(v=>v&&['insight','knowledge','dilettante','manual','defense','strike','piety'].includes(v.kind)).slice(-30).map(v=>({kind:v.kind,key:String(v.key||'').slice(0,100),label:String(v.label||'').slice(0,160)})):[];
-    return {spent:Math.max(0,Math.min(4,Math.trunc(Number(x.spent)||0))),knowledgeUsed:used,cantrip:choices,second:factotumSpellLevel(x.second)>=0&&x.second!==choices?x.second:'',history:log};
+    return {spent:Math.max(0,Math.min(4,Math.trunc(Number(x.spent)||0))),knowledgeUsed:used,cantrip:choices,second:factotumSpellLevel(x.second)>=0&&x.second!==choices?x.second:'',third:factotumSpellLevel(x.third)>=0?x.third:'',history:log};
   }
   // Active effects are overlays; campaign rule: effective INT also determines automatic slot capacity. Permanent scores remain unchanged.
   function activeBuffStats(s){
@@ -1005,6 +1005,7 @@
     const apotheosisApplied=allowApotheosis&&(input.apotheosisRevision||0)<1&&!!divine?.migrate(sheet,skillOverrides,abilities,intelligence);
     const postAsmodeusApplied=allowApotheosis&&(input.apotheosisRevision||0)<2&&(apotheosisApplied||(input.apotheosisRevision||0)>=1)&&!!divine?.postAsmodeus(sheet);
     const relicApplied=allowApotheosis&&(input.apotheosisRevision||0)<3&&(postAsmodeusApplied||(input.apotheosisRevision||0)>=2)&&!!divine?.equipImperium(sheet);
+    const level27Applied=allowApotheosis&&(input.apotheosisRevision||0)<4&&(relicApplied||(input.apotheosisRevision||0)>=3)&&!!divine?.advance27(sheet,skillOverrides);
     const divineState=divine?.normalize(input.divine)||{prepared:[],restRounds:0,log:[]};
     const damagePresets=(Array.isArray(input.damagePresets)?input.damagePresets:[]).slice(0,40)
       .filter(x=>x&&typeof x==='object')
@@ -1017,8 +1018,8 @@
       version:catalogueReady && fifthReady ? DATA_VERSION : (Number(input.version) || 1),fifthAcquisitionRevision:acquireFifth?1:(input.fifthAcquisitionRevision||0),meridianLootRevision:acquireMeridian?1:(input.meridianLootRevision||0),maerovanRevision:acquireMaerovan?1:(input.maerovanRevision||0),meridianDowntimeRevision:acquireDowntime?1:(input.meridianDowntimeRevision||0),courtRevision:acquireCourt?1:(input.courtRevision||0),courtTranscriptionRevision:acquireCourtTranscription?1:(input.courtTranscriptionRevision||0),
       spells,prepared,slots,manualSlots:autoSlots ? manualSlots : [...slots],
       autoSlots,spellcastingLevel,intelligence,intTomeRevision:1,necroBonus,presets,
-      cogitation,abilities,skillOverrides,level20,sheet,damagePresets,factotum:normalizeFactotum(input.factotum),divine:divineState,apotheosisRevision:relicApplied?3:postAsmodeusApplied?2:apotheosisApplied?1:(input.apotheosisRevision||0),
-      journal:(()=>{let j=String(input.journal??'');if(intTomeMigration)j=[j,'Tome of Clear Thought +5 consumed: replaces prior +2 inherent bonus, does not stack. Permanent Intelligence 27+5+6=38; with Arcane Ascendancy +6 net enhancement increase, 44. Migration adjusts known unbuffed 35 or double-counted 40 to 38; other locally edited scores retained for review. No preparations expended.'].filter(Boolean).join('\n\n'); if(advance&&!j.includes('78,674 / 91,000'))j=[j,window.LEVEL13_JOURNAL].filter(Boolean).join('\n\n');if(acquire&&!j.includes('Eight scrolls bought at standard minimum'))j=[j,window.PREFIGHT_ACQUISITION_JOURNAL].filter(Boolean).join('\n\n');if(advance18&&!j.includes('Level 18: Wizard 5 / Master Specialist 10'))j=[j,window.LEVEL18_JOURNAL].filter(Boolean).join('\n\n');if(advance19&&!j.includes('Level 19: Wizard 5 / Master Specialist 10'))j=[j,window.LEVEL19_JOURNAL].filter(Boolean).join('\n\n');if((Number(input.version)||1)<20&&completePostMarquisDefaults&&!j.includes('Post-Marquis equipment purchase 301,000 gp'))j=[j,'Post-Marquis equipment purchase 301,000 gp: Ring of Spell-Battle 12,000; full Staff of Necromancy 65,000; Greater Quicken Rod 170,000; normal Maximize Rod 54,000.'].filter(Boolean).join('\n\n');if(buyHolders&&!j.includes('Two rod keychains and one Wand Bracelet'))j=[j,'Two rod keychains and one Wand Bracelet purchased at 12,000 gp each, 36,000 gp combined. Total post-Marquis purchase outlay 337,000 gp; treasury approximately 508,000 gp. Custom rod holders use approved heavier capacity.'].filter(Boolean).join('\n\n');if(acquireFreedom&&!j.includes('Freedom scroll transcribed for phane preparation'))j=[j,'19 Marpenoth 1375 DR: Freedom scroll transcribed for phane preparation, second held as emergency scroll; 100 gp Bless Weapon oil acquired. 7,750 gp deducted from discretionary funds. No spells prepared or scroll charges used in combat.'].filter(Boolean).join('\n\n');if(acquireNinth&&!j.includes('Five ninth-circle scrolls transcribed'))j=[j,'18 Marpenoth 1375 DR: Five ninth-circle scrolls transcribed into Blessed Book: Effulgent Epuration, Teleportation Circle, Astral Projection, Shapechange and Mage\'s Disjunction. Scrolls cost 21,170 gp; jade Shapechange focus cost 1,500 gp. Level-20 choices confirmed: Absorption and Reaving Dispel; HP 168; INT 35 with headband. XP 199,525 after milestones and Gate. No daily spell slots or preparations auto-spent.'].filter(Boolean).join('\n\n');if(acquireFifth&&!fifthAlreadyRecorded)j=[fifthJournal+' '+fifthCash,j].filter(Boolean).join('\n\n');if(acquireMeridian&&!j.includes(meridianMark))j=[meridianJournal,j].filter(Boolean).join('\n\n');if(acquireDowntime&&!j.includes(meridianDowntimeMark))j=[meridianDowntimeJournal,j].filter(Boolean).join('\n\n');if(acquireCourt&&!j.includes(courtMark))j=[courtJournal,j].filter(Boolean).join('\n\n');if(acquireCourtTranscription&&!j.includes(courtTranscriptionMark))j=[courtTranscriptionJournal,j].filter(Boolean).join('\n\n');if(apotheosisApplied&&!j.includes(divine.MARK))j=[divine.MARK+': Arakthos +24,000 XP; Apotheosis +25,000 XP; level 26 Factotum 6, divine rank 1; both salient abilities confirmed. All four companions also level 26 and rank 1. No additional expenditure or rest. See character audit for local discrepancies.',j].join('\n\n');if(postAsmodeusApplied&&!j.includes(divine.ASMODEUS_MARK))j=[divine.ASMODEUS_MARK+': Lesser deity rank 6; eight locked abilities; 1,874,691 gp liquid checkpoint. Four relics and seven archives agreed in principle; delivery, effects and treaty scrutiny pending. No Asmodeus ascension commitment; Arakthos spark and soul secured. No resource reset.',j].filter(Boolean).join('\n\n');if(relicApplied&&!j.includes(divine.RELIC_MARK))j=[divine.RELIC_MARK+': User confirmed relics equipped. Imperium replaces wielded Staff of Power (retained); other relics for companions. No treasury change or automatic spell restoration. Supersedes prior pending-delivery note.',j].filter(Boolean).join('\n\n');return j.slice(0,100000);})(),lastSaved:new Date().toISOString()
+      cogitation,abilities,skillOverrides,level20,sheet,damagePresets,factotum:normalizeFactotum(input.factotum),divine:divineState,apotheosisRevision:level27Applied?4:relicApplied?3:postAsmodeusApplied?2:apotheosisApplied?1:(input.apotheosisRevision||0),
+      journal:(()=>{let j=String(input.journal??'');if(intTomeMigration)j=[j,'Tome of Clear Thought +5 consumed: replaces prior +2 inherent bonus, does not stack. Permanent Intelligence 27+5+6=38; with Arcane Ascendancy +6 net enhancement increase, 44. Migration adjusts known unbuffed 35 or double-counted 40 to 38; other locally edited scores retained for review. No preparations expended.'].filter(Boolean).join('\n\n'); if(advance&&!j.includes('78,674 / 91,000'))j=[j,window.LEVEL13_JOURNAL].filter(Boolean).join('\n\n');if(acquire&&!j.includes('Eight scrolls bought at standard minimum'))j=[j,window.PREFIGHT_ACQUISITION_JOURNAL].filter(Boolean).join('\n\n');if(advance18&&!j.includes('Level 18: Wizard 5 / Master Specialist 10'))j=[j,window.LEVEL18_JOURNAL].filter(Boolean).join('\n\n');if(advance19&&!j.includes('Level 19: Wizard 5 / Master Specialist 10'))j=[j,window.LEVEL19_JOURNAL].filter(Boolean).join('\n\n');if((Number(input.version)||1)<20&&completePostMarquisDefaults&&!j.includes('Post-Marquis equipment purchase 301,000 gp'))j=[j,'Post-Marquis equipment purchase 301,000 gp: Ring of Spell-Battle 12,000; full Staff of Necromancy 65,000; Greater Quicken Rod 170,000; normal Maximize Rod 54,000.'].filter(Boolean).join('\n\n');if(buyHolders&&!j.includes('Two rod keychains and one Wand Bracelet'))j=[j,'Two rod keychains and one Wand Bracelet purchased at 12,000 gp each, 36,000 gp combined. Total post-Marquis purchase outlay 337,000 gp; treasury approximately 508,000 gp. Custom rod holders use approved heavier capacity.'].filter(Boolean).join('\n\n');if(acquireFreedom&&!j.includes('Freedom scroll transcribed for phane preparation'))j=[j,'19 Marpenoth 1375 DR: Freedom scroll transcribed for phane preparation, second held as emergency scroll; 100 gp Bless Weapon oil acquired. 7,750 gp deducted from discretionary funds. No spells prepared or scroll charges used in combat.'].filter(Boolean).join('\n\n');if(acquireNinth&&!j.includes('Five ninth-circle scrolls transcribed'))j=[j,'18 Marpenoth 1375 DR: Five ninth-circle scrolls transcribed into Blessed Book: Effulgent Epuration, Teleportation Circle, Astral Projection, Shapechange and Mage\'s Disjunction. Scrolls cost 21,170 gp; jade Shapechange focus cost 1,500 gp. Level-20 choices confirmed: Absorption and Reaving Dispel; HP 168; INT 35 with headband. XP 199,525 after milestones and Gate. No daily spell slots or preparations auto-spent.'].filter(Boolean).join('\n\n');if(acquireFifth&&!fifthAlreadyRecorded)j=[fifthJournal+' '+fifthCash,j].filter(Boolean).join('\n\n');if(acquireMeridian&&!j.includes(meridianMark))j=[meridianJournal,j].filter(Boolean).join('\n\n');if(acquireDowntime&&!j.includes(meridianDowntimeMark))j=[meridianDowntimeJournal,j].filter(Boolean).join('\n\n');if(acquireCourt&&!j.includes(courtMark))j=[courtJournal,j].filter(Boolean).join('\n\n');if(acquireCourtTranscription&&!j.includes(courtTranscriptionMark))j=[courtTranscriptionJournal,j].filter(Boolean).join('\n\n');if(apotheosisApplied&&!j.includes(divine.MARK))j=[divine.MARK+': Arakthos +24,000 XP; Apotheosis +25,000 XP; level 26 Factotum 6, divine rank 1; both salient abilities confirmed. All four companions also level 26 and rank 1. No additional expenditure or rest. See character audit for local discrepancies.',j].join('\n\n');if(postAsmodeusApplied&&!j.includes(divine.ASMODEUS_MARK))j=[divine.ASMODEUS_MARK+': Lesser deity rank 6; eight locked abilities; 1,874,691 gp liquid checkpoint. Four relics and seven archives agreed in principle; delivery, effects and treaty scrutiny pending. No Asmodeus ascension commitment; Arakthos spark and soul secured. No resource reset.',j].filter(Boolean).join('\n\n');if(relicApplied&&!j.includes(divine.RELIC_MARK))j=[divine.RELIC_MARK+': User confirmed relics equipped. Imperium replaces wielded Staff of Power (retained); other relics for companions. No treasury change or automatic spell restoration. Supersedes prior pending-delivery note.',j].filter(Boolean).join('\n\n');if(level27Applied&&!j.includes(divine.L27_MARK))j=[divine.L27_MARK+': 373,339 XP / 378,000; Factotum 7; Legendary Commander; 22 approved skill points; max HP 324. No automatic recruitment, expenditure or rest.',j].filter(Boolean).join('\n\n');return j.slice(0,100000);})(),lastSaved:new Date().toISOString()
     };
   };
   const load = () => {
@@ -1031,7 +1032,7 @@
         // Persist the migration once so intentional later deletions are kept.
         const newApotheosis=(next.apotheosisRevision||0)>(previous.apotheosisRevision||0);
         try {
-          const key=STORAGE_KEY+(newApotheosis?(next.apotheosisRevision>=3?'-pre-infernal-relics-v1-backup':next.apotheosisRevision>=2?'-pre-asmodeus-r6-v1-backup':'-pre-apotheosis-l26-v1-backup'):(previous.intTomeRevision||0)<1?'-pre-int-tome-v1-backup':'-pre-v'+next.version+'-backup');
+          const key=STORAGE_KEY+(newApotheosis?(next.apotheosisRevision>=4?'-pre-level27-v1-backup':next.apotheosisRevision>=3?'-pre-infernal-relics-v1-backup':next.apotheosisRevision>=2?'-pre-asmodeus-r6-v1-backup':'-pre-apotheosis-l26-v1-backup'):(previous.intTomeRevision||0)<1?'-pre-int-tome-v1-backup':'-pre-v'+next.version+'-backup');
           if(!localStorage.getItem(key))localStorage.setItem(key,raw);
           localStorage.setItem(STORAGE_KEY,JSON.stringify(next));
         } catch(e) {
@@ -1497,15 +1498,16 @@
     const last=document.getElementById('demi-last-use');if(last)last.textContent=lastDemiUse||'No power recorded in this session.';
   }
   function factotumInfo(){
-    const level=factotumLevel(state.sheet),active=level>=1&&level<=6,limit=level===1?2:level>=2&&level<=4?3:level>=5&&level<=6?4:0;
+    const level=factotumLevel(state.sheet),active=level>=1&&level<=7,limit=level===1?2:level>=2&&level<=4?3:level>=5&&level<=7?4:0;
     const f=state.factotum||(state.factotum=normalizeFactotum(null));
     const daily=state.sheet?.features?.find(x=>x.id==='factotum-arcane-dilettante')||null;
     const skills=FACTOTUM_SKILLS.map(([id,name,base])=>({id,name,ranks:Number(state.skillOverrides?.[id]?.ranks??base)})).filter(s=>s.ranks>=1).sort((a,b)=>a.name.localeCompare(b.name));
     const secondDaily=state.sheet?.features?.find(x=>x.id==='factotum-arcane-dilettante-2')||null;
-    return {f,level,active,limit,left:Math.max(0,limit-f.spent),daily,secondDaily,skills,intMod:Math.floor((activeBuffStats(state).ab.INT-10)/2)};
+    const thirdDaily=state.sheet?.features?.find(x=>x.id==='factotum-arcane-dilettante-3')||null;
+    return {f,level,active,limit,left:Math.max(0,limit-f.spent),daily,secondDaily,thirdDaily,skills,intMod:Math.floor((activeBuffStats(state).ab.INT-10)/2)};
   }
   function factotumSpend(kind,key=''){
-    const {f,active,level,left,daily,secondDaily,skills,intMod}=factotumInfo();
+    const {f,active,level,left,daily,secondDaily,thirdDaily,skills,intMod}=factotumInfo();
     if(!active||left<1)return false;
     let label='';
     if(kind==='insight'){
@@ -1519,9 +1521,9 @@
       key=String(key||'').trim().slice(0,100);if(level<3||!key)return false;
       label='Cunning Defense vs '+key+': +'+intMod+' dodge AC for one round; no stacking against same foe this turn.';
     }else if(kind==='dilettante'){
-      const slot=key==='2'?2:1,feature=slot===2?secondDaily:daily,spell=slot===2?f.second:f.cantrip;
-      if(level<(slot===2?4:2)||!feature||feature.usedToday>=1||!factotumSpellAllowed(spell,level,slot===2?f.cantrip:f.second))return false;
-      feature.usedToday=1;key=slot===2?'2':spell;label='Arcane Dilettante: '+spell+' (one daily use; no wizard slot).';
+      const slot=key==='3'?3:key==='2'?2:1,features=[daily,secondDaily,thirdDaily],choices=[f.cantrip,f.second,f.third],feature=features[slot-1],spell=choices[slot-1];
+      if(level<([2,4,7][slot-1])||!feature||feature.usedToday>=1||!factotumSpellAllowed(spell,level,...choices.filter((_,i)=>i!==slot-1)))return false;
+      feature.usedToday=1;key=slot===1?spell:String(slot);label='Arcane Dilettante: '+spell+' (one daily use; no wizard slot).';
     }else if(kind==='strike'){
       if(level<4)return false;
       label='Cunning Strike: +1d6 sneak attack damage on the next eligible attack; apply manually.';
@@ -1534,10 +1536,10 @@
     f.spent++;f.history.push({kind,key,label});persist();render();toast(label);return true;
   }
   function factotumUndo(){
-    const {f,active,daily,secondDaily}=factotumInfo(),last=f.history[f.history.length-1];
+    const {f,active,daily,secondDaily,thirdDaily}=factotumInfo(),last=f.history[f.history.length-1];
     if(!active||!last||f.spent<=0)return false;
     if(last.kind==='knowledge')f.knowledgeUsed=f.knowledgeUsed.filter(k=>k!==last.key);
-    if(last.kind==='dilettante'){const feature=last.key==='2'?secondDaily:daily;if(feature)feature.usedToday=0;}
+    if(last.kind==='dilettante'){const feature=last.key==='3'?thirdDaily:last.key==='2'?secondDaily:daily;if(feature)feature.usedToday=0;}
     if(last.kind==='piety'){const p=state.sheet?.features?.find(x=>x.id==='factotum-piety');if(p)p.usedToday=Math.max(0,p.usedToday-1);}
     f.history.pop();f.spent--;persist();render();toast('Undid: '+last.label);return true;
   }
@@ -1548,8 +1550,8 @@
   }
   function renderFactotum(){
     const panel=document.getElementById('factotum-resources');if(!panel)return;
-    const {f,level,active,limit,left,daily,secondDaily,skills,intMod}=factotumInfo();
-    const status=document.getElementById('factotum-status');status.textContent=active?'Factotum '+level+' · '+left+' / '+limit+' inspiration remaining · INT modifier '+(intMod>=0?'+':'')+intMod:level?'Tracker currently supports Factotum 1–6; extend after next class advancement.':'Factotum not recorded in this character build.';
+    const {f,level,active,limit,left,daily,secondDaily,thirdDaily,skills,intMod}=factotumInfo();
+    const status=document.getElementById('factotum-status');status.textContent=active?'Factotum '+level+' · '+left+' / '+limit+' inspiration remaining · INT modifier '+(intMod>=0?'+':'')+intMod:level?'Tracker currently supports Factotum 1–7; extend after next class advancement.':'Factotum not recorded in this character build.';
     const insight=document.getElementById('factotum-insight-desc');insight.textContent='Spend before an attack, damage or saving throw for '+(intMod>=0?'+':'')+intMod+' competence. Other competence bonuses do not stack; not a caster-level check or skill check bonus.';
     const knowledge=document.getElementById('factotum-knowledge-desc');knowledge.textContent='Spend one point for +'+level+' on a trained skill check, once per skill per day. Select a skill from your current ranks.';
     const sel=document.getElementById('factotum-skill'),previous=sel.value;
@@ -1558,7 +1560,7 @@
     sel.disabled=!active||left<1;
     const used=document.getElementById('factotum-knowledge-used');used.textContent=f.knowledgeUsed.length?'Used today: '+f.knowledgeUsed.map(k=>FACTOTUM_SKILLS.find(s=>s[0]===k)?.[1]||k).join(', '):'No daily skill uses recorded.';
     const ad=document.getElementById('factotum-cantrip');
-    ad.innerHTML='<option value="">Select daily spell</option>'+factotumChoices(level,f.second).concat(f.cantrip&&!factotumChoices(level,f.second).includes(f.cantrip)?[f.cantrip]:[]).map(n=>'<option value="'+esc(n)+'">L'+factotumSpellLevel(n)+' · '+esc(n)+'</option>').join('');
+    ad.innerHTML='<option value="">Select daily spell</option>'+factotumChoices(level,f.second,f.third).concat(f.cantrip&&!factotumChoices(level,f.second,f.third).includes(f.cantrip)?[f.cantrip]:[]).map(n=>'<option value="'+esc(n)+'">L'+factotumSpellLevel(n)+' · '+esc(n)+'</option>').join('');
     ad.value=f.cantrip;
     if(level>=4&&f.second)for(const o of ad.options)if(o.value===f.second)o.disabled=true;
     ad.disabled=!active||level<2||!daily||Number(daily.usedToday)>0||!!f.cantrip;
@@ -1566,14 +1568,18 @@
     const secondPanel=document.getElementById('factotum-second-panel');if(secondPanel)secondPanel.hidden=level<4;
     const strikePanel=document.getElementById('factotum-strike-panel');if(strikePanel)strikePanel.hidden=level<4;
     const ad2=document.getElementById('factotum-second');
-    if(ad2){ad2.innerHTML='<option value="">Select second daily spell</option>'+factotumChoices(level,f.cantrip).concat(f.second&&!factotumChoices(level,f.cantrip).includes(f.second)?[f.second]:[]).map(n=>'<option value="'+esc(n)+'" '+(n===f.cantrip?'disabled':'')+'>L'+factotumSpellLevel(n)+' · '+esc(n)+'</option>').join('');ad2.value=f.second;ad2.disabled=!active||level<4||!secondDaily||!!f.second||!!secondDaily.usedToday;}
+    if(ad2){ad2.innerHTML='<option value="">Select second daily spell</option>'+factotumChoices(level,f.cantrip,f.third).concat(f.second&&!factotumChoices(level,f.cantrip,f.third).includes(f.second)?[f.second]:[]).map(n=>'<option value="'+esc(n)+'" '+(n===f.cantrip?'disabled':'')+'>L'+factotumSpellLevel(n)+' · '+esc(n)+'</option>').join('');ad2.value=f.second;ad2.disabled=!active||level<4||!secondDaily||!!f.second||!!secondDaily.usedToday;}
     const secondStatus=document.getElementById('factotum-second-status');if(secondStatus)secondStatus.textContent=(secondDaily?.usedToday?'0 / 1 remaining':'1 / 1 remaining')+' · Base CL '+level+' · Save DC '+(10+intMod+Math.max(0,factotumSpellLevel(f.second)));
     const change2=document.getElementById('factotum-change-second');if(change2)change2.disabled=!active||level<4||!secondDaily||!f.second||!!secondDaily.usedToday;
+    const thirdPanel=document.getElementById('factotum-third-panel');if(thirdPanel)thirdPanel.hidden=level<7;
+    const ad3=document.getElementById('factotum-third');if(ad3){const choices=factotumChoices(level,f.cantrip,f.second);ad3.innerHTML='<option value="">Select third daily spell</option>'+choices.concat(f.third&&!choices.includes(f.third)?[f.third]:[]).map(n=>'<option value="'+esc(n)+'">L'+factotumSpellLevel(n)+' · '+esc(n)+'</option>').join('');ad3.value=f.third;ad3.disabled=!active||level<7||!thirdDaily||!!f.third||!!thirdDaily.usedToday;}
+    const thirdStatus=document.getElementById('factotum-third-status');if(thirdStatus)thirdStatus.textContent=(thirdDaily?.usedToday?'0 / 1 remaining':'1 / 1 remaining')+' · Base CL '+level+' · Save DC '+(10+intMod+Math.max(0,factotumSpellLevel(f.third)));
+    const change3=document.getElementById('factotum-change-third');if(change3)change3.disabled=!active||level<7||!thirdDaily||!f.third||!!thirdDaily.usedToday;
     const defense=document.getElementById('factotum-defense-desc');if(defense)defense.textContent='Spend 1 inspiration for +'+intMod+' dodge AC against one named foe for one round; free action. Do not stack against the same foe on your turn. Target-specific bonus is not applied to general AC.';
     const brains=document.getElementById('factotum-brains-desc');if(brains)brains.textContent=level>=3?'Passive +'+intMod+' to STR/DEX checks and related skills, including initiative. Applied automatically in the skill and character panels.':'Unlocks at Factotum 3.';
     for(const el of panel.querySelectorAll('[data-factotum-spend]')){
       const kind=el.dataset.factotumSpend;
-      el.disabled=!active||left<1||(kind==='defense'&&level<3)||(kind==='knowledge'&&!sel.value)||(kind==='dilettante'&&(level<2||!daily||daily.usedToday>=1||!f.cantrip))||(kind==='dilettante2'&&(level<4||!secondDaily||secondDaily.usedToday>=1||!f.second))||(kind==='strike'&&level<4);
+      el.disabled=!active||left<1||(kind==='defense'&&level<3)||(kind==='knowledge'&&!sel.value)||(kind==='dilettante'&&(level<2||!daily||daily.usedToday>=1||!f.cantrip))||(kind==='dilettante2'&&(level<4||!secondDaily||secondDaily.usedToday>=1||!f.second))||(kind==='dilettante3'&&(level<7||!thirdDaily||thirdDaily.usedToday>=1||!f.third))||(kind==='strike'&&level<4);
     }
     const piety=document.getElementById('factotum-piety-panel');if(piety){const p=state.sheet?.features?.find(x=>x.id==='factotum-piety'),cap=Math.max(1,3+Math.floor((activeBuffStats(state).ab.WIS-10)/2));piety.hidden=level<5;if(p){p.usesPerDay=cap;document.getElementById('factotum-piety-status').textContent=Math.max(0,cap-p.usedToday)+' / '+cap+' daily uses · '+(2*level+intMod)+' HP · turn as cleric '+level;for(const el of piety.querySelectorAll('button'))el.disabled=!active||left<1||p.usedToday>=cap;}}
     document.getElementById('factotum-undo').disabled=!active||!f.history.length||f.spent<=0;
@@ -1655,7 +1661,7 @@
     state.cogitation.used=false;
     state.cogitation.spellId=null;
     // Rest refreshes daily Factotum uses, not the encounter-based pool.
-    if(state.factotum){state.factotum.knowledgeUsed=[];state.factotum.cantrip='';state.factotum.second='';state.factotum.history=[];}
+    if(state.factotum){state.factotum.knowledgeUsed=[];state.factotum.cantrip='';state.factotum.second='';state.factotum.third='';state.factotum.history=[];}
     // Limited-use daily racial/class abilities and feat counters also reset.
     if(state.sheet){
       state.sheet.features.forEach(x=>{if(x.usesPerDay!==null)x.usedToday=0;});
@@ -1716,6 +1722,8 @@
     else if(action==='factotum-knowledge')factotumSpend('knowledge',document.getElementById('factotum-skill').value);
     else if(action==='factotum-dilettante')factotumSpend('dilettante');
     else if(action==='factotum-dilettante2')factotumSpend('dilettante','2');
+    else if(action==='factotum-dilettante3')factotumSpend('dilettante','3');
+    else if(action==='factotum-change-third'){const {f,active,level,thirdDaily}=factotumInfo();if(active&&level>=7&&thirdDaily&&!thirdDaily.usedToday&&f.third&&confirm('Correct the third morning spell selection?')){f.third='';persist();renderFactotum();}}
     else if(action==='factotum-strike')factotumSpend('strike');
     else if(action==='factotum-piety')factotumSpend('piety',id);
     else if(action==='factotum-change-second'){const {f,active,level,secondDaily}=factotumInfo();if(active&&level>=4&&secondDaily&&!secondDaily.usedToday&&f.second&&confirm('Correct the second morning spell selection?')){f.second='';persist();renderFactotum();}}
@@ -1745,8 +1753,9 @@
   initializeFolds();
   document.addEventListener('click',actions);
   document.getElementById('factotum-skill')?.addEventListener('change',renderFactotum);
-  document.getElementById('factotum-cantrip')?.addEventListener('change',e=>{const {f,active,level,daily}=factotumInfo();if(active&&level>=2&&daily&&!daily.usedToday&&!f.cantrip&&e.target.value!==f.second&&factotumSpellAllowed(e.target.value,level,f.second)){f.cantrip=e.target.value;persist();}renderFactotum();});
-  document.getElementById('factotum-second')?.addEventListener('change',e=>{const {f,active,level,secondDaily}=factotumInfo();if(active&&level>=4&&secondDaily&&!secondDaily.usedToday&&!f.second&&e.target.value!==f.cantrip&&factotumSpellAllowed(e.target.value,level,f.cantrip)){f.second=e.target.value;persist();}renderFactotum();});
+  document.getElementById('factotum-cantrip')?.addEventListener('change',e=>{const {f,active,level,daily}=factotumInfo();if(active&&level>=2&&daily&&!daily.usedToday&&!f.cantrip&&e.target.value!==f.second&&factotumSpellAllowed(e.target.value,level,f.second,f.third)){f.cantrip=e.target.value;persist();}renderFactotum();});
+  document.getElementById('factotum-third')?.addEventListener('change',e=>{const {f,active,level,thirdDaily}=factotumInfo();if(active&&level>=7&&thirdDaily&&!thirdDaily.usedToday&&!f.third&&factotumSpellAllowed(e.target.value,level,f.cantrip,f.second)){f.third=e.target.value;persist();}renderFactotum();});
+  document.getElementById('factotum-second')?.addEventListener('change',e=>{const {f,active,level,secondDaily}=factotumInfo();if(active&&level>=4&&secondDaily&&!secondDaily.usedToday&&!f.second&&e.target.value!==f.cantrip&&factotumSpellAllowed(e.target.value,level,f.cantrip,f.third)){f.second=e.target.value;persist();}renderFactotum();});
   $('#header-add').addEventListener('click',()=>openEditor());
   $('#add-spell').addEventListener('click',()=>openEditor());
   $('#dialog-close').addEventListener('click',closeEditor);

@@ -113,6 +113,33 @@ function equipImperium(sheet){
  sheet.audit.unshift(RELIC_MARK+': Imperium equipped; Staff of Power and other wielded weapons retained as backup, no sale. +4 arcane CL and separate +4 SR check; +30 competence Diplomacy/Intimidate replaces smaller competence bonus. One daily restoration use tracked independently. No spells restored, no HP, XP or treasury changes.');
  return true;
 }
+const L27_MARK='AC-L27-1';
+function advance27(sheet,skills){
+ const id=sheet?.identity,c=sheet?.combat;
+ if(!id||!c||id.demilichRules!==true||!Array.isArray(sheet.features)||!Array.isArray(sheet.feats)||!Array.isArray(sheet.audit))return false;
+ if([...(sheet.audit||[]),...(sheet.resolvedAudit||[])].some(x=>String(x).startsWith(L27_MARK)))return true;
+ if(Number(id.characterLevel)!==26||String(id.characterClass).replace(/\s*\/\s*/g,' / ').trim()!==BUILD+'6'||Number(id.divineRank)<6)return false;
+ const xp=Number(id.xp),hp=Number(c.maxHP);
+ const targets=[...core.map(k=>[k,29,1]),['diplomacy',29,1],['knowledge-religion',27,3],['sense-motive',0,6],['knowledge-nobility',12,6]];
+ const issues=[];
+ if(![343339,373339].includes(xp))issues.push('XP '+xp+' (expected 343339 or 373339)');
+ if(hp!==312||!Number.isFinite(Number(c.currentHP))||Number(c.currentHP)>hp)issues.push('HP differs from 312 maximum checkpoint');
+ for(const [k,base,inc] of targets){const n=Number(skills[k]?.ranks??base);if(!Number.isInteger(n)||n<0||n+inc>30||((core.includes(k)||k==='diplomacy'||k==='knowledge-religion')&&n!==base))issues.push(k+' ranks '+n);}
+ if(sheet.feats.some(x=>/^Legendary Commander$/i.test(x.name)))issues.push('Legendary Commander already recorded; reconcile feat and rank allocations');
+ if(issues.length){const note='Level 27 update deferred; local data preserved. '+issues.join('; ');if(!sheet.audit.includes(note))sheet.audit.unshift(note.slice(0,550));return false;}
+ for(const [k,base,inc] of targets){const old=skills[k]||{};skills[k]={...old,ranks:Number(old.ranks??base)+inc,extra:old.extra??0};}
+ id.characterLevel=27;id.characterClass=BUILD+'7';id.xp=373339;id.xpNext=378000;id.xpNote='Confirmed diplomatic settlement and experiment award: +30,000 XP (120,000 party total); 373,339 / 378,000. Level 27 approved.';
+ c.maxHP=324;if(Number(c.currentHP)>0)c.currentHP=Number(c.currentHP)+12;
+ c.actionPoints=18;c.actionNote='18 action points at confirmed level 27 (new level allowance); no daily rest performed.';
+ sheet.feats.push({id:'legendary-commander-27',name:'Legendary Commander',kind:'Epic',source:'Epic Level Handbook / SRD',effect:'Multiply follower numbers at each eligible follower level by ten. No increase in cohort limit. Prerequisites: CHA 25, Leadership, Epic Leadership, Diplomacy 30 ranks, own kingdom and stronghold.',notes:'Level 27 general feat confirmed; Vaelthar and Seventh Sovereign satisfy realm requirements. Capacity is not automatically recruited followers.',usesPerDay:null,usedToday:0});
+ for(const x of sheet.features){if(/^Factotum [1-6]$/.test(x.category))x.category='Factotum 7';if(x.id==='demi-movement')x.effect=x.effect.replace(/\+\d+ insight AC and touch attacks at \d+ HD/g,'+27 insight AC and touch attacks at 27 HD');if(x.id==='undead')x.effect=x.effect.replace(/\d+d12 HD(?: \(\d+ maximum HP\))?/,'27d12 HD (324 maximum HP)');}
+ put(sheet,'factotum-inspiration','Inspiration','Factotum 7','4 inspiration points per encounter; separate from action points.');
+ put(sheet,'factotum-knowledge','Cunning Knowledge','Factotum 7','Spend 1 inspiration for +7 on a trained skill check, once per skill per day.');
+ for(const [key,n] of [['factotum-arcane-dilettante',1],['factotum-arcane-dilettante-2',2],['factotum-arcane-dilettante-3',3]])put(sheet,key,'Arcane Dilettante (Sp) — spell '+n,'Factotum 7','Three distinct daily sorcerer/wizard spells, at most one 2nd-level; CL 7; one inspiration per use, once daily per selected spell. Separate wizard slots.',1);
+ const p=sheet.features.find(x=>x.id==='factotum-piety');if(p)p.effect='Standard action and 1 inspiration. Heal living or damage undead for 14 + INT modifier; or turn undead as cleric 7. Daily cap 3 + WIS modifier, minimum 1.';
+ sheet.audit.unshift(L27_MARK+': approved level 27 Factotum 7; +30,000 XP to 373,339; max HP 324; Legendary Commander. 22 skill points: six core +1 each, Diplomacy +1, Religion +3, Sense Motive +6, Nobility +6. 18 level-based AP; damage, daily spell uses, inspiration, equipment and treasury preserved.');
+ return true;
+}
 const skillFocus=(s,k)=>has(s,'salient-skill-focus-'+k)?10+rank(s):0;
 const escape=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const capacity=(s,score,level)=>slots(score,has(s,'salient-divine-spellcasting')).find(x=>x.level===level)?.total??0;
@@ -167,5 +194,5 @@ function render(s,stats,save,refresh,notify){
   d.log=d.log.slice(0,60);save();refresh();
  };
 }
-window.GRIMOIRE_DIVINE={MARK,ASMODEUS_MARK,RELIC_MARK,imperium,equipImperium,rank,has,focus,skillFocus,slots,normalize,normalizeEntries,migrate,postAsmodeus,capacity,count,remaining,render};
+window.GRIMOIRE_DIVINE={MARK,ASMODEUS_MARK,RELIC_MARK,L27_MARK,advance27,imperium,equipImperium,rank,has,focus,skillFocus,slots,normalize,normalizeEntries,migrate,postAsmodeus,capacity,count,remaining,render};
 })();

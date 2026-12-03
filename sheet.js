@@ -265,7 +265,7 @@
       const max=x.usesPerDay,used=whole(x.usedToday,0,0,9999);
       const limited=max!==null;
       const usage=limited?`<span class="sheet-usage">${used}/${max} used today</span>`:'';
-      const factotumDaily=kind==='features'&&['factotum-arcane-dilettante','factotum-arcane-dilettante-2','factotum-piety'].includes(x.id);
+      const factotumDaily=kind==='features'&&['factotum-arcane-dilettante','factotum-arcane-dilettante-2','factotum-arcane-dilettante-3','factotum-piety'].includes(x.id);
       const buttons=factotumDaily?'<span class="muted small">Use the Factotum tracker in Notes</span>':limited?`<button type="button" data-sheet-action="spend-use" data-kind="${kind}" data-id="${esc(x.id)}" ${used>=max?'disabled':''}>Use</button><button type="button" data-sheet-action="restore-use" data-kind="${kind}" data-id="${esc(x.id)}" ${used<=0?'disabled':''}>Restore</button>`:'';
       return `<article class="sheet-ability-card"><div><strong>${esc(x.name)}</strong><span class="muted small">${esc(kind==='feats'?x.kind+' · '+x.source:x.category)}</span>
         <p>${esc(kind==='feats'?x.effect:x.effect)}</p>${x.notes?`<p class="muted small">${esc(x.notes)}</p>`:''}${usage}
