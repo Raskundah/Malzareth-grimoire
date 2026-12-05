@@ -1,9 +1,9 @@
 /* Network-first while online; cached grimoire remains available offline.
    The old cache-first strategy could indefinitely serve outdated spell lists
    on installed phones even after GitHub Pages had published new files. */
-const CACHE = 'malzareth-grimoire-cache-v67';
+const CACHE = 'malzareth-grimoire-cache-v68';
 const ASSETS = [
-  './','./index.html','./styles.css','./styles.css?v=53','./data.js','./data.js?v=61','./bulk-level78.js','./slots.js','./divine.js','./divine.js?v=67','./app.js','./app.js?v=67',
+  './','./index.html','./styles.css','./styles.css?v=53','./data.js','./data.js?v=61','./bulk-level78.js','./slots.js','./divine.js','./divine.js?v=67','./app.js','./app.js?v=68',
   './manifest.webmanifest','./icons/grimoire.svg','./dice.js','./skills.js','./skills.js?v=67','./sheet-data.js','./sheet-data.js?v=67','./sheet.js','./sheet.js?v=67','./spell-reference.js','./spell-details.js','./spell-details.js?v=57','./spell-facts.js','./spell-tags.js','./combat.js','./combat.js?v=67','./companions.js'
 ];
 
