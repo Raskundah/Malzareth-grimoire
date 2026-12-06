@@ -9,7 +9,7 @@ const core=['concentration','spellcraft','knowledge-arcana','truespeak','knowled
 const int=(v,min,max,fallback=0)=>Number.isFinite(Number(v))?Math.max(min,Math.min(max,Math.trunc(Number(v)))):fallback;
 const rank=s=>int(s?.sheet?.identity?.divineRank??0,0,20);
 const has=(s,id)=>rank(s)>0&&s.sheet?.features?.some(f=>f.id===id);
-const focus=(s,school)=>school==='Necromancy'?Math.max(Number(s.necroBonus)||0,has(s,'salient-divine-spellcasting')?1:0):has(s,'salient-divine-spellcasting')?1:0;
+const focus=(s,school)=>school==='Necromancy'?Math.max(Number(s.necroBonus)||0,has(s,'salient-divine-spellcasting')?1:0,has(s,'salient-divine-spell-focus-necromancy')?Math.floor(rank(s)/2):0):has(s,'salient-divine-spellcasting')?1:0;
 const slots=(score,enabled=true)=>{
  const mod=Math.floor((int(score,1,99,10)-10)/2);
  return enabled?Array.from({length:Math.max(0,mod-9)},(_,i)=>({level:i+10,total:2+Math.floor((mod-i-10)/4)})):[];
@@ -163,6 +163,21 @@ function advance28(sheet,skills,intelligence){
  sheet.audit.unshift(L28_MARK+': approved L28 Factotum 8; 394,339 XP, max HP 336, equipped INT 50, Cunning Surge, 23 skill points (eight core +1 each, Sense Motive +8, Nobility +7); 19 AP; existing inspiration spending, spell uses, HP deficit, gear and treasury preserved.');
  return true;
 }
+function advanceRank10(sheet){
+ const id=sheet?.identity;
+ if(!id||Number(id.characterLevel)!==29||Number(id.divineRank)!==6||!id.demilichRules||!String(id.characterClass).endsWith('Factotum 9')||!Array.isArray(sheet.features)||!Array.isArray(sheet.audit))return false;
+ const existing=['salient-alter-reality','salient-divine-spellcasting','salient-skill-focus-spellcraft','salient-skill-focus-truespeak','salient-auto-quicken','salient-auto-maximize','salient-auto-empower','salient-avatar'];
+ if(!existing.every(k=>sheet.features.some(f=>f.id===k))||sheet.features.filter(f=>String(f.id).startsWith('salient-')).length!==8)return false;
+ id.divineRank=10;
+ put(sheet,'salient-instant-counterspell','Instant Counterspell','Salient divine ability','Free-action counterspell within line of sight when able to cast the necessary spell immediately; normal Spellcraft identification and free-action limits apply. Counterspell resources still expended.');
+ put(sheet,'salient-divine-spell-focus-necromancy','Divine Spell Focus (Necromancy)','Salient divine ability','Half divine rank (+5 at rank 10) to Necromancy spell DCs; overlaps Spell Focus / Greater Spell Focus. Calculated dynamically.');
+ put(sheet,'salient-divine-blast','Divine Blast','Salient divine ability','Standard action; ranged touch, no save or SR. 10 miles; 25d12 at CHA 40, 31d12 at CHA 52. Shared daily pool 18 normally, 24 with Sovereignty of Souls; track the conditional extra uses manually. Divine shields can absorb damage.',18);
+ put(sheet,'salient-mass-divine-blast','Mass Divine Blast','Salient divine ability','Standard action; uses the Divine Blast pool, not a separate pool. Up to 50 targets, pairwise separation at most 10 miles; or cone up to 1000 ft, burst/spread radius up to 500 ft, cylinder radius 500 ft and height 100 ft.');
+ put(sheet,'salient-avatar','Avatar','Salient divine ability','Up to five avatars as a lesser deity; each at half rank (5 at rank 10). Creation normally takes one year in own realm. None created.');
+ put(sheet,'divine-characteristics','Divine characteristics — lesser deity','Divine rank','Rank 10: +10 divine bonus to attacks, saves, checks and AC; campaign natural armour +10, CHA deflection overlaps ring. SR 42, DR 20/epic, fire resistance 15; use stronger applicable demilich defences. May take 10 under pressure; natural 1 not automatic miss or failed save. Aura suppressed by default. At-will greater teleport. No new HD.');
+ sheet.audit.unshift('AC-RECURSIVE-RANK10: Replica 002 assimilated. Rank 10, 12 approved salient abilities; original template retained. No new HD, XP, equipment, rest or resource reset. Necromancy focus overlaps existing focus; blast capacity conditional.');
+ return true;
+}
 const skillFocus=(s,k)=>has(s,'salient-skill-focus-'+k)?10+rank(s):0;
 const escape=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const capacity=(s,score,level)=>slots(score,has(s,'salient-divine-spellcasting')).find(x=>x.level===level)?.total??0;
@@ -217,5 +232,5 @@ function render(s,stats,save,refresh,notify){
   d.log=d.log.slice(0,60);save();refresh();
  };
 }
-window.GRIMOIRE_DIVINE={MARK,ASMODEUS_MARK,RELIC_MARK,L27_MARK,L28_MARK,advance27,advance28,imperium,equipImperium,rank,has,focus,skillFocus,slots,normalize,normalizeEntries,migrate,postAsmodeus,capacity,count,remaining,render};
+window.GRIMOIRE_DIVINE={MARK,ASMODEUS_MARK,RELIC_MARK,L27_MARK,L28_MARK,advance27,advance28,advanceRank10,imperium,equipImperium,rank,has,focus,skillFocus,slots,normalize,normalizeEntries,migrate,postAsmodeus,capacity,count,remaining,render};
 })();
