@@ -8,7 +8,7 @@
   const defensive = names(`
     Absorption | Adamantine Wings | Aid | Air Walk | Alter Self | Antimagic Field | Antimagic Ray | Arcane Sight | Barkskin | Benign Transposition |
     Blink | Brilliant Aura | Break Enchantment | Celerity | Chain Dispel | Cloak of Chaos | Death Ward | Delay Poison | Detect Poison | Detect Magic | Detect Scrying |
-    Dimension Door | Dimension Jumper | Dispel Magic | Displacement | Divert Teleport | Effulgent Epuration | Elemental Body |
+    Dimension Door | Dimension Jumper | Dispel Magic | Displacement | Divert Teleport | Effulgent Epuration | Elemental Body | Enlarge Person | Reduce Person |
     Ethereal Jaunt | Etherealness | Expeditious Retreat | False Life | Feather Fall | Fiendish Clarity | Fire Shield | Fly | Fog Cloud |
     Foresight | Freedom | Freedom of Movement | Gaseous Form | Ghostform | Ghost Trap | Globe of Invulnerability |
     Greater Arcane Sight | Greater Blink | Greater Celerity | Greater Dimension Door | Greater Dispel Magic | Greater Dispelling Screen |
@@ -21,13 +21,13 @@
     Protection from Spells | Ray Deflection | Ray Reflection | Reaving Dispel | Refuge | Regenerate | Remove Curse | Remove Paralysis |
     Repulsion | Resist Energy | Resistance | Restoration | Retributive Enervation | Rope Trick | Sanctuary | Screen | See Invisibility | Sequester |
     Shapechange | Shield | Shield of Faith | Shield Other | Silent Image | Solid Fog | Spell Immunity | Spell Resistance | Spell Turning | Spell Matrix |
-    Stoneskin | Superior Invisibility | Teleport | Telepathic Bond | Time Stop | True Seeing | Unholy Aura | Unicorn Heart |
+    Stoneskin | Stone to Flesh | Superior Invisibility | Teleport | Telepathic Bond | Time Stop | True Seeing | Unholy Aura | Unicorn Heart |
     Unyielding Form of Inevitable Death | Veil of Undeath | Wall of Force | Wall of Greater Dispel Magic | Wall of Iron | Wall of Stone | Xorn Movement |
     Energy Absorption | Energy Immunity | Soulbanned Zone | Wall of Eyes | Dimension Anchor | Dimensional Lock | Magic Circle against Good |
     Magic Circle against Chaos | Magic Circle against Law | Protection from Fire | Mass Resist Energy | Protection from Energy, Mass
   `);
   const offensive = names(`
-    Acid Fog | Acid Splash | Antimagic Field | Antimagic Ray | Animate Breath | Arrow of Bone | Assay Spell Resistance |
+    Acid Fog | Acid Splash | Animate Rope | Antimagic Field | Antimagic Ray | Animate Breath | Arrow of Bone | Assay Spell Resistance |
     Avasculate | Avascular Mass | Backbiter | Baleful Polymorph | Bands of Steel | Banishment | Bestow Curse | Bestow Greater Curse |
     Black Tentacles | Blackfire | Blindness/Deafness | Blinding Color Surge | Burning Hands | Call Kolyarut | Cause Fear | Chain Dispel | Chill Touch |
     Choking Cobwebs | Circle of Death | Cloudkill | Color Spray | Command Undead | Conjure Greater Midnight Construct | Contagion | Control Undead |
