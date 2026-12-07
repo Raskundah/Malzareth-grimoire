@@ -1557,6 +1557,87 @@
     persist();render();toast(spell.name+' cast from '+labelLevel(copy.level).toLowerCase()+'.');
     return true;
   }
+  const combatGuide=window.GRIMOIRE_COMBAT_GUIDE;
+  const combatName=raw=>combatGuide?.key(raw)||'';
+  function renderQuickSpells(only=null,{keepFocus=false}={}){
+    if(view!=='journal'||!combatGuide)return;
+    const context=prepContext();
+    const active=document.activeElement;
+    const focused=keepFocus&&active?.closest('.combat-quick-list')?active.dataset:null;
+    const rows=state.spells.map(spell=>{
+      const tags=tagsOf(spell);
+      return {spell,tags,roles:combatGuide.classify(spell,tags)};
+    }).sort((a,b)=>a.spell.level-b.spell.level||a.spell.name.localeCompare(b.spell.name));
+    for(const mode of only?[only]:['defensive','offensive']){
+      const list=document.querySelector(`[data-combat-list="${mode}"]`);
+      const query=document.querySelector(`[data-combat-search="${mode}"]`).value;
+      const tokens=query.toLowerCase().trim().split(/\s+/).map(combatName).filter(Boolean);
+      const readyOnly=document.querySelector(`[data-combat-ready="${mode}"]`).checked;
+      const all=rows.filter(row=>row.roles[mode]);
+      const rendered=all.filter(({spell,tags})=>{
+        const searchable=combatName([spell.name,spell.school,...tags].join(' '));
+        return tokens.every(word=>searchable.includes(word));
+      }).flatMap(({spell})=>{
+        const result=guideCopies(spell,context);
+        const ready=result.ready.length,spent=result.copies.filter(p=>p.entry.used).length;
+        if(readyOnly&&!ready)return [];
+        const eligible=slotChoices(context,spell).length>0;
+        const summary=(spell.description||spellReference?.get(spell)?.description||'').split(/\n/)[0];
+        const save=String(spell.save||'').trim();
+        const dc=save&&!/^none\b/i.test(save)?' · DC '+dcFor(spell.level,spell.school)+' if applicable':'';
+        const status=ready+' ready · '+spent+' cast'+(result.copies.length-spent>ready?' · '+(result.copies.length-spent-ready)+' unavailable':'');
+        const id=esc(spell.id), name=esc(spell.name);
+        return [`<article class="combat-quick-row" data-buff-name="${name}" data-buff-level="${spell.level}">
+          <strong>${name}</strong>
+          <p class="muted small">${esc(labelLevel(spell.level))} · ${esc(spell.school||'School unverified')}${dc}</p>
+          ${summary?`<p>${esc(summary.length>160?summary.slice(0,157)+'…':summary)}</p>`:''}
+          <p class="muted small" data-buff-status>${status}</p>
+          <div class="button-row">
+            <button type="button" class="btn btn-outline" data-action="edit" data-id="${id}" aria-label="Details for ${name}">Details</button>
+            <button type="button" class="btn btn-outline" data-action="quick-prepare" data-id="${id}" data-buff-prepare aria-label="Prepare ${name}" ${eligible?'':'disabled title="No eligible free slot"'}>Prepare</button>
+            <button type="button" class="btn btn-accent" data-action="buff-cast" data-id="${id}" data-buff-cast aria-label="Cast ${name}" ${ready?'':'disabled title="No ready copy"'}>Cast${ready?' ('+ready+')':''}</button>
+          </div>
+        </article>`];
+      });
+      list.innerHTML=rendered.join('')||'<p class="muted small">No spells match. Try a different search or turn off Ready only.</p>';
+      document.querySelector(`[data-combat-count="${mode}"]`).textContent=`${rendered.length} of ${all.length} ${mode} spells`;
+      if(focused){
+        const button=[...list.querySelectorAll('button')].find(b=>b.dataset.action===focused.action&&b.dataset.id===focused.id);
+        if(button&&!button.disabled)button.focus({preventScroll:true});
+      }
+    }
+  }
+  function renderAlterCombat(){
+    if(view!=='journal'||!combatGuide)return;
+    const panel=$('#alter-combat-options');
+    const canLoad=divine?.has(state,'salient-alter-reality');
+    // Only regenerate if availability changes; keep open cards and scroll position.
+    if(panel.dataset.available===String(!!canLoad))return;
+    panel.dataset.available=String(!!canLoad);
+    panel.innerHTML=combatGuide.reality.map(([category,options],i)=>`<details class="reference-card" ${i===0?'open':''}><summary>${esc(category)}</summary>
+      ${options.map(([name,level,source,reason,ref],j)=>`<article class="combat-quick-row">
+        <strong>${esc(name)}</strong> <span class="muted small">· ${source} ${level}</span>
+        <p>${esc(reason)}</p>
+        <div class="button-row">
+          ${ref?`<a class="text-button" href="https://www.d20srd.org/srd/spells/${ref}.htm" target="_blank" rel="noopener">Spell rules</a>`:''}
+          ${canLoad?`<button type="button" class="btn btn-outline" data-action="alter-combat-load" data-id="${i}:${j}" aria-label="Load ${esc(name)} in Alter Reality tracker">Load in tracker</button>`:''}
+        </div>
+      </article>`).join('')}
+    </details>`).join('');
+  }
+  function loadAlterCombat(id){
+    if(!divine?.has(state,'salient-alter-reality')||!combatGuide)return;
+    const [i,j]=id.split(':').map(Number);
+    const option=combatGuide.reality[i]?.[1]?.[j];
+    const field=$('#divine-ar-name');
+    if(!option||!field)return;
+    setView('prepared');
+    field.value=option[0];
+    $('#divine-ar-level').value=String(option[1]);
+    $('#divine-ar-meta').value='0';
+    field.scrollIntoView({block:'center'});
+    field.focus({preventScroll:true});
+  }
   function renderSpellGuide(selector,versionId,label){
     const canonical=name=>String(name??'').trim().toLowerCase().replace(/\s+/g,' ');
     const rows=document.querySelectorAll(selector+' [data-buff-name]');
@@ -1729,8 +1810,7 @@
     const log=document.getElementById('factotum-history');log.textContent=f.history.length?f.history.map((v,i)=>(i+1)+'. '+v.label).join('\n'):'No inspiration spent this encounter.';
   }
   function renderBuffGuide(){
-    renderSpellGuide('#demilich-buff-guide','buff-guide-version','buff entries');
-    renderSpellGuide('#offensive-guide','offensive-guide-version','offensive entries');
+    renderQuickSpells(null,{keepFocus:true});renderAlterCombat();
     renderDemiPowers();renderFactotum();renderSpellGuide('#asmodeus-formulae','asmodeus-guide-version','ordinary spell entries');
   }
   function render(){recalculateSlots();updateStats();renderLibrary();renderPrep();renderCogitation();renderSlotControls();renderPresets();renderBuffGuide();divine?.render(state,activeBuffStats(state),persist,render,toast);window.refreshGrimoireSkills?.();window.refreshGrimoireSheet?.();window.refreshCombatRolls?.();}
@@ -1876,6 +1956,12 @@
     else if(action==='favorite'){const s=state.spells.find(s=>s.id===id);if(s){s.favorite=!s.favorite;persist();renderLibrary();}}
     else if(action==='quick-prepare')prepare(id);
     else if(action==='buff-cast')castBuff(id);
+    else if(action==='alter-combat-load')loadAlterCombat(id);
+    else if(action==='open-combat-guide'){
+      setView('journal');
+      const guide=document.querySelector('[data-fold-key="notes-buffs"]');
+      guide.open=true;guide.scrollIntoView({block:'start'});
+    }
     else if(action==='factotum-insight')factotumSpend('insight',id);
     else if(action==='factotum-knowledge')factotumSpend('knowledge',document.getElementById('factotum-skill').value);
     else if(action==='factotum-dilettante')factotumSpend('dilettante');
@@ -1919,6 +2005,9 @@
   document.getElementById('factotum-fourth')?.addEventListener('change',e=>{const {f,active,level,fourthDaily}=factotumInfo();if(active&&level>=9&&fourthDaily&&!fourthDaily.usedToday&&!f.fourth&&factotumSpellAllowed(e.target.value,level,f.cantrip,f.second,f.third)){f.fourth=e.target.value;persist();}renderFactotum();});
   initializeFolds();
   document.addEventListener('click',actions);
+  for(const field of document.querySelectorAll('[data-combat-search],[data-combat-ready]')){
+    field.addEventListener('input',()=>renderQuickSpells(field.dataset.combatSearch||field.dataset.combatReady));
+  }
   document.getElementById('factotum-skill')?.addEventListener('change',renderFactotum);
   document.getElementById('factotum-cantrip')?.addEventListener('change',e=>{const {f,active,level,daily}=factotumInfo();if(active&&level>=2&&daily&&!daily.usedToday&&!f.cantrip&&e.target.value!==f.second&&factotumSpellAllowed(e.target.value,level,f.second,f.third,f.fourth)){f.cantrip=e.target.value;persist();}renderFactotum();});
   document.getElementById('factotum-third')?.addEventListener('change',e=>{const {f,active,level,thirdDaily}=factotumInfo();if(active&&level>=7&&thirdDaily&&!thirdDaily.usedToday&&!f.third&&factotumSpellAllowed(e.target.value,level,f.cantrip,f.second,f.fourth)){f.third=e.target.value;persist();}renderFactotum();});
