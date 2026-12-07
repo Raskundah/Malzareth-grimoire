@@ -79,8 +79,8 @@
       ['Dimension Door',4,'Wizard','Extract nearby allies if teleportation works here. The user takes no further actions until their next turn.','dimensionDoor'],
       ['Heal',6,'Cleric','Restore a living ally and clear many disabling conditions. It damages undead instead.','heal'],
       ['Greater Teleport',7,'Wizard','Extract the group on the same plane if local interdiction permits.','teleportGreater'],
-      ['Freedom',9,'Wizard','Release one creature from qualifying magical restraints, including Maze and Imprisonment.','freedom'],
-      ['Mass Heal',9,'Cleric','Recover multiple living allies at once. Separate them from allies who are undead.','healMass']
+      ['Freedom',9,'Wizard','Release one creature from qualifying magical restraints, including Maze and Imprisonment; for those, cast at the place they were taken.','freedom'],
+      ['Mass Heal',9,'Cleric','Recover multiple living allies at once. Choose living targets; do not include undead allies.','healMass']
     ]],
     ['Split the battlefield',[
       ['Solid Fog',4,'Wizard','Slow movement and obstruct sight in a lane. Freedom of Movement can defeat its movement restriction.','solidFog'],
