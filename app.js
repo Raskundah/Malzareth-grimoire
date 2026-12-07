@@ -3,6 +3,15 @@
   'use strict';
   const STORAGE_KEY = 'ashen-crown-grimoire-v1';
   const MAX_LEVEL = 9;
+  // Legacy copies omit slotLevel: they occupy the spell's own circle.
+  function normalizeSlotLevel(value, base){
+    return Number.isInteger(value)&&value>=base&&value<=MAX_LEVEL?value:base;
+  }
+  function preparedSlot(copy,spells){
+    const spell=spells.find(s=>s.id===copy.spellId);
+    return spell?normalizeSlotLevel(copy.slotLevel,spell.level):null;
+  }
+  function slotOverride(slot,base){return slot===base?{}:{slotLevel:slot};}
   const DATA_VERSION = 36;
   const divine=window.GRIMOIRE_DIVINE;
   const divineRank=s=>divine?.rank(s)||0;
@@ -596,7 +605,11 @@
     for(const spell of spells)if(!Array.isArray(spell.tags))spell.tags=spellTagger?.tagsFor(spell)||[];
     const ids = new Set();
     for(const s of spells){if(ids.has(s.id)) s.id=uid(); ids.add(s.id);}
-    const prepared = input.prepared.filter(p=>p && ids.has(p.spellId)).map(p=>({id:uid(),spellId:String(p.spellId),used:!!p.used}));
+    const spellLevels=new Map(spells.map(s=>[s.id,s.level]));
+    const prepared=input.prepared.filter(p=>p&&ids.has(p.spellId)).map(p=>{
+      const base=spellLevels.get(p.spellId);
+      return {id:uid(),spellId:String(p.spellId),used:!!p.used,...slotOverride(normalizeSlotLevel(p.slotLevel,base),base)};
+    });
     let intelligence = Number.isFinite(Number(input.intelligence)) ? Math.max(1, Math.min(99, Math.trunc(Number(input.intelligence)))) : 30;
     if(advance19 && [30,32].includes(intelligence))intelligence=34;
     let spellcastingLevel = Number.isFinite(Number(input.spellcastingLevel))
@@ -625,7 +638,7 @@
     // Mark excess preparations in the UI instead of inflating RAW limits.
     if(!autoSlots){
       for(let l=0;l<=MAX_LEVEL;l++){
-        const count = prepared.filter(p=>spells.find(s=>s.id===p.spellId)?.level===l).length;
+        const count = prepared.filter(p=>preparedSlot(p,spells)===l).length;
         if(count>slots[l]) slots[l]=count;
       }
     }
@@ -637,10 +650,10 @@
         (Number.isInteger(Number(p?.cogitationLevel)) && p?.cogitationLevel !== undefined
           ? Math.max(0,Math.min(9,Number(p.cogitationLevel))) : undefined),
       ...(Array.isArray(p?.divineEntries)?{divineEntries:divine?.normalizeEntries(p.divineEntries)||p.divineEntries}:{}),
-      entries:(Array.isArray(p?.entries) ? p.entries : []).slice(0,1000).map(e => ({
-        level:Math.max(0,Math.min(9,Math.trunc(Number(e?.level)||0))),
-        name:String(e?.name || '').slice(0,100)
-      })).filter(e => e.name)
+      entries:(Array.isArray(p?.entries) ? p.entries : []).slice(0,1000).map(e=>{
+        const level=Math.max(0,Math.min(9,Math.trunc(Number(e?.level)||0)));
+        return {level,name:String(e?.name||'').slice(0,100),...slotOverride(normalizeSlotLevel(e?.slotLevel,level),level)};
+      }).filter(e=>e.name)
     })).filter(p => p.name);
     if(audit78){
       const invalidNames=new Set([
@@ -707,7 +720,7 @@
           skillOverrides[id]={ranks:after,extra:previous?.extra??0};
       }
     }
-    const countAt = level => prepared.filter(p=>spells.find(s=>s.id===p.spellId)?.level===level).length;
+    const countAt = level => prepared.filter(p=>preparedSlot(p,spells)===level).length;
     const requestedCogitation = input.cogitation && typeof input.cogitation==='object'
       ? input.cogitation : null;
     const initialLevel=6;
@@ -1222,13 +1235,39 @@
     catch(e){toast('Could not save locally. Export a backup to avoid losing changes.'); console.error(e);}
   }
   function toast(message){const el=$('#toast');el.textContent=message;el.classList.add('show');clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>el.classList.remove('show'),3500);}
-  function currentCount(level){return state.prepared.filter(p=>state.spells.find(s=>s.id===p.spellId)?.level===level).length;}
+  function currentCount(level){return state.prepared.filter(p=>preparedSlot(p,state.spells)===level).length;}
   function cogitationOccupies(level){return state.cogitation?.level===level ? 1 : 0;}
   function prepLimit(level){return Math.max(0,(state.slots[level]||0)-cogitationOccupies(level));}
+  function prepContext(){
+    const ordinary=state.slots.map((_,level)=>({free:prepLimit(level),necro:false}));
+    const book=new Map(state.spells.map(s=>[s.id,s]));
+    for(const copy of state.prepared){
+      const spell=book.get(copy.spellId);
+      if(!spell)continue;
+      const slot=ordinary[normalizeSlotLevel(copy.slotLevel,spell.level)];
+      slot.free--;
+      if(spell.school==='Necromancy')slot.necro=true;
+    }
+    const high=divine?.slots(activeBuffStats(state).ab.INT,divine.has(state,'salient-divine-spellcasting'))||[];
+    return {ordinary,divine:high.map(x=>({...x,free:x.total-divine.count(state,x.level)}))};
+  }
+  function slotChoices(context,spell){
+    const choices=[];
+    for(let level=spell.level;level<=MAX_LEVEL;level++){
+      const {free,necro}=context.ordinary[level];
+      // Auto totals include a specialist slot: keep it open for Necromancy.
+      const reserve=state.autoSlots&&slotRules&&spell.school!=='Necromancy'&&!necro?1:0;
+      if(free>reserve)choices.push({level,free:free-reserve,divine:false});
+    }
+    for(const {level,free} of context.divine){
+      if(free>0)choices.push({level,free,divine:true});
+    }
+    return choices;
+  }
   // If a buff expires, preserve all preparations and casts. Already-spent
   // copies count against the reduced capacity; never permit extra casts.
   function remainingCastCapacity(level){
-    const spent=state.prepared.filter(p=>p.used&&state.spells.find(s=>s.id===p.spellId)?.level===level).length;
+    const spent=state.prepared.filter(p=>p.used&&preparedSlot(p,state.spells)===level).length;
     return Math.max(0,prepLimit(level)-spent);
   }
   function updateStats(){
@@ -1281,8 +1320,9 @@
     const spells=base.filter(s=>spellMatchesTags(s,$('#tag-match-mode').value)).sort((a,b)=>a.level-b.level||a.name.localeCompare(b.name));
     renderTagFilters(base);
     $('#result-count').textContent=`${spells.length} matching · ${Math.min(spells.length,libraryLimit)} loaded`;
+    const context=prepContext();
     $('#spell-list').innerHTML=spells.length?spells.slice(0,libraryLimit).map(s=>{
-      const available=currentCount(s.level)<prepLimit(s.level);
+      const available=slotChoices(context,s).length>0;
       const brief=s.description||spellReference?.get(s)?.description||'';
       const mechanics=[['Casting time',s.casting],['Components',s.components],['Range',s.range],
         ['Target / area / effect',s.target],['Duration',s.duration],['Saving throw',s.save],['Spell resistance',s.sr]];
@@ -1295,7 +1335,7 @@
         <div class="spell-purpose-tags" aria-label="Spell purpose tags">${tagsOf(s).slice(0,5).map(tag=>`<button type="button" class="tag tag-purpose" data-tag-filter="${esc(tag)}" title="Filter spells tagged ${esc(tag)}">${esc(tag)}</button>`).join('')}${tagsOf(s).length>5?`<span class="tag" title="View or edit to see all tags">+${tagsOf(s).length-5}</span>`:''}</div>
         <p class="spell-description ${brief?'':'empty'}">${brief?esc(brief):'Description not yet recorded. Add an effect summary in this spell record.'}</p>
         <details class="spell-mechanics"><summary>Full spell details</summary><dl>${mechanicsHTML}</dl><p class="muted small">Reference: ${esc(s.source||'Not recorded')} · ${esc(s.detailsSource||'Campaign notes / user entry')}</p></details>
-        <div class="spell-actions"><button type="button" class="text-button" data-action="edit" data-id="${esc(s.id)}">View / edit</button>${rolled?`<button type="button" class="text-button" data-action="roll-effect" data-id="${esc(s.id)}" title="${esc(rolled.type)}">⚄ Roll effect</button>`:''}<button type="button" class="star-button ${s.favorite?'starred':''}" data-action="favorite" data-id="${esc(s.id)}" aria-label="${s.favorite?'Remove from':'Add to'} favourites" title="Favourite">${s.favorite?'★':'☆'}</button><button type="button" class="add-button" data-action="quick-prepare" data-id="${esc(s.id)}" ${available?'':'disabled title="All slots are filled"'}>＋ Prepare</button></div>
+        <div class="spell-actions"><button type="button" class="text-button" data-action="edit" data-id="${esc(s.id)}">View / edit</button>${rolled?`<button type="button" class="text-button" data-action="roll-effect" data-id="${esc(s.id)}" title="${esc(rolled.type)}">⚄ Roll effect</button>`:''}<button type="button" class="star-button ${s.favorite?'starred':''}" data-action="favorite" data-id="${esc(s.id)}" aria-label="${s.favorite?'Remove from':'Add to'} favourites" title="Favourite">${s.favorite?'★':'☆'}</button><button type="button" class="add-button" data-action="quick-prepare" data-id="${esc(s.id)}" ${available?'':'disabled title="No eligible free slots"'}>＋ Prepare</button></div>
       </article>`;
     }).join('')+(spells.length>libraryLimit
       ?'<div class="library-more"><button type="button" class="btn btn-outline" data-action="load-more">Show more spells ('+(spells.length-libraryLimit)+' remaining)</button></div>'
@@ -1303,11 +1343,30 @@
     makeFilters();
   }
   function prepare(spellId){
-    const s=state.spells.find(x=>x.id===spellId);
-    if(!s)return;
-    if(currentCount(s.level)>=prepLimit(s.level)){toast(`${labelLevel(s.level)} has no free preparation slots (one may be reserved for Alacritous Cogitation).`);return;}
-    state.prepared.push({id:uid(),spellId:s.id,used:false});
-    persist();render();toast(`${s.name} prepared.`);
+    const spell=state.spells.find(x=>x.id===spellId);
+    if(!spell)return;
+    const choices=slotChoices(prepContext(),spell);
+    if(!choices.length){toast('No eligible free slots for this spell.');return;}
+    const dialog=$('#prepare-slot-dialog');
+    dialog.dataset.spellId=spell.id;
+    $('#prepare-slot-spell').textContent=spell.name+' · '+labelLevel(spell.level)+' spell';
+    $('#prepare-slot-select').innerHTML=choices.map(({level,free,divine:high})=>
+      `<option value="${level}">${labelLevel(level)}${high?' (Divine Spellcasting)':level===spell.level?' (normal slot)':''} · ${free} free</option>`).join('');
+    dialog.showModal();
+  }
+  function confirmPreparation(event){
+    event.preventDefault();
+    const dialog=$('#prepare-slot-dialog');
+    const spell=state.spells.find(s=>s.id===dialog.dataset.spellId);
+    const level=Number($('#prepare-slot-select').value);
+    const choice=spell&&slotChoices(prepContext(),spell).find(s=>s.level===level);
+    if(!choice){dialog.close();toast('That slot is no longer available.');return;}
+    if(choice.divine){
+      state.divine.prepared.push({id:uid(),spellId:spell.id,name:spell.name,baseLevel:spell.level,slotLevel:level,notes:'',used:false});
+    }else{
+      state.prepared.push({id:uid(),spellId:spell.id,used:false,...slotOverride(level,spell.level)});
+    }
+    dialog.close();persist();render();toast(`${spell.name} prepared in a ${labelLevel(level).toLowerCase()} slot.`);
   }
   // UI-only preferences; never included in or modify the character save.
   const foldKey='malzareth-grimoire-folds-v1';
@@ -1318,9 +1377,10 @@
   function renderPrep(){
     const prior=new Map([...$('#preparation-list').querySelectorAll('[data-fold-key]')].map(el=>[el.dataset.foldKey,el.open]));
     const max=Math.max(6,...state.spells.map(s=>s.level),...state.slots.map((n,i)=>n>0?i:0));
+    const context=prepContext();
     $('#preparation-list').innerHTML=Array.from({length:max+1},(_,level)=>{
       const spells=state.spells.filter(s=>s.level===level).sort((a,b)=>a.name.localeCompare(b.name));
-      const entries=state.prepared.filter(p=>state.spells.find(s=>s.id===p.spellId)?.level===level);
+      const entries=state.prepared.filter(p=>preparedSlot(p,state.spells)===level);
       const total=state.slots[level]||0;
       const count=entries.length, reserved=cogitationOccupies(level);
       const used=entries.filter(p=>p.used).length;
@@ -1332,14 +1392,14 @@
       const content=entries.map(p=>{
         const spell=state.spells.find(s=>s.id===p.spellId);
         if(!spell)return '';
-        return `<div class="prep-item ${p.used?'is-cast':''}" title="${esc(spell.school||'School unverified')}"><span class="prep-name">${esc(spell.name)}${spell.school==='Necromancy'?' ✦':''}</span><button type="button" data-action="toggle-cast" data-id="${esc(p.id)}" class="cast-button ${p.used?'is-restoring':''}" ${!p.used&&ready===0?'disabled title="Current slot capacity exhausted"':''}>${p.used?'Restore':ready===0?'Unavailable':'Cast'}</button><button type="button" class="remove-prep" data-action="remove-prep" data-id="${esc(p.id)}" title="Remove prepared spell" aria-label="Remove ${esc(spell.name)}">×</button></div>`;
+        return `<div class="prep-item ${p.used?'is-cast':''}" title="${esc(spell.school||'School unverified')}"><span class="prep-name">${esc(spell.name)}${spell.school==='Necromancy'?' ✦':''}${level!==spell.level?` <small class="muted">· base L${spell.level} · DC ${dcFor(spell.level,spell.school)}</small>`:''}</span><button type="button" data-action="toggle-cast" data-id="${esc(p.id)}" class="cast-button ${p.used?'is-restoring':''}" ${!p.used&&ready===0?'disabled title="Current slot capacity exhausted"':''}>${p.used?'Restore':ready===0?'Unavailable':'Cast'}</button><button type="button" class="remove-prep" data-action="remove-prep" data-id="${esc(p.id)}" title="Remove prepared spell" aria-label="Remove ${esc(spell.name)}">×</button></div>`;
       }).join('');
       const cog=state.cogitation;
       const castSpell=cog?.spellId?state.spells.find(s=>s.id===cog.spellId):null;
       const feat=reserved
         ? `<div class="prep-item is-reserved ${cog.used?'is-cast':''}"><span class="prep-name">✧ Alacritous Cogitation — ${cog.used?'expended'+(castSpell?' ('+esc(castSpell.name)+')':''):'open reserved slot'}</span></div>`
         : '';
-      return `<details class="prep-section grimoire-fold prep-fold" data-fold-key="prep-${level}" ${(prior.has("prep-"+level)?prior.get("prep-"+level):foldPreference("prep-"+level,false))?"open":""}><summary class="prep-top"><div class="prep-heading"><div class="prep-symbol">${level===0?'◌':level}</div><div><h3>${esc(labelLevel(level))}</h3><p>${used} cast · ${ready} ready${count-used>ready?' · '+(count-used-ready)+' unavailable':''}${reserved?' · 1 feat slot':''}</p></div></div><div><div class="prep-meter">${count+reserved} / ${total} slots</div><div class="meter-track"><div class="meter-fill" style="width:${total?Math.min(100,100*(count+reserved)/total):0}%"></div></div></div></summary><div class="prep-content"><div class="prep-items">${content}${feat}${open || (!content&&!feat?'<div class="prep-item is-open"><span class="prep-name">No open slots</span></div>':'')}</div><div class="prep-controls"><select aria-label="Choose a spell for ${esc(labelLevel(level))}" id="prep-select-${level}" ${spells.length?'':'disabled'}>${spells.length?spells.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join(''):'<option>No known spells at this level</option>'}</select><button type="button" class="btn btn-outline" data-action="prepare-level" data-level="${level}" ${count>=prepLimit(level)||!spells.length?'disabled':''}>＋ Prepare</button></div>${overLimit?`<div class="prep-warning">⚠ ${overLimit} slot${overLimit===1?' is':'s are'} over the current limit. No spells were deleted. Only remaining current slot capacity can be cast; regain INT or adjust preparations.</div>`:''}${total>0&&!hasNecro?'<div class="prep-warning">✧ A Necromancy spell is still required for the specialist slot at this level.</div>':''}</div></details>`;
+      return `<details class="prep-section grimoire-fold prep-fold" data-fold-key="prep-${level}" ${(prior.has("prep-"+level)?prior.get("prep-"+level):foldPreference("prep-"+level,false))?"open":""}><summary class="prep-top"><div class="prep-heading"><div class="prep-symbol">${level===0?'◌':level}</div><div><h3>${esc(labelLevel(level))}</h3><p>${used} cast · ${ready} ready${count-used>ready?' · '+(count-used-ready)+' unavailable':''}${reserved?' · 1 feat slot':''}</p></div></div><div><div class="prep-meter">${count+reserved} / ${total} slots</div><div class="meter-track"><div class="meter-fill" style="width:${total?Math.min(100,100*(count+reserved)/total):0}%"></div></div></div></summary><div class="prep-content"><div class="prep-items">${content}${feat}${open || (!content&&!feat?'<div class="prep-item is-open"><span class="prep-name">No open slots</span></div>':'')}</div><div class="prep-controls"><select aria-label="Choose a spell for ${esc(labelLevel(level))}" id="prep-select-${level}" ${spells.length?'':'disabled'}>${spells.length?spells.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join(''):'<option>No known spells at this level</option>'}</select><button type="button" class="btn btn-outline" data-action="prepare-level" data-level="${level}" ${spells.some(s=>slotChoices(context,s).length)?'':'disabled'}>＋ Prepare</button></div>${overLimit?`<div class="prep-warning">⚠ ${overLimit} slot${overLimit===1?' is':'s are'} over the current limit. No spells were deleted. Only remaining current slot capacity can be cast; regain INT or adjust preparations.</div>`:''}${total>0&&!hasNecro?'<div class="prep-warning">✧ A Necromancy spell is still required for the specialist slot at this level.</div>':''}</div></details>`;
     }).join('');
   }
   function renderCogitation(){
@@ -1388,7 +1448,10 @@
     const input=$('#preset-name'), name=input.value.trim();
     if(!name){toast('Give this preparation preset a name first.');input.focus();return;}
     if(!state.prepared.length&&!state.divine?.prepared.length){toast('Prepare at least one spell before saving a preset.');return;}
-    const entries=state.prepared.map(p=>state.spells.find(s=>s.id===p.spellId)).filter(Boolean).map(s=>({level:s.level,name:s.name}));
+    const entries=state.prepared.flatMap(p=>{
+      const spell=state.spells.find(s=>s.id===p.spellId);
+      return spell?[{level:spell.level,name:spell.name,...slotOverride(preparedSlot(p,state.spells),spell.level)}]:[];
+    });
     const existing=state.presets.find(p=>p.name.toLowerCase()===name.toLowerCase());
     if(existing&&!confirm(`Overwrite existing preset “${existing.name}”?`))return;
     if(!existing&&state.presets.length>=40){toast('Maximum of 40 presets reached.');return;}
@@ -1418,8 +1481,9 @@
     }else state.cogitation={...priorCogitation,used:false,spellId:null};
     for(const entry of preset.entries){
       const spell=state.spells.find(s=>s.name===entry.name&&s.level===entry.level);
-      if(!spell||next.filter(p=>state.spells.find(s=>s.id===p.spellId)?.level===entry.level).length>=prepLimit(entry.level)){skipped++;continue;}
-      next.push({id:uid(),spellId:spell.id,used:false});
+      const level=normalizeSlotLevel(entry.slotLevel,entry.level);
+      if(!spell||next.filter(p=>preparedSlot(p,state.spells)===level).length>=prepLimit(level)){skipped++;continue;}
+      next.push({id:uid(),spellId:spell.id,used:false,...slotOverride(level,spell.level)});
     }
     state.prepared=next;
     if(Array.isArray(preset.divineEntries)&&state.divine&&divine)state.divine.prepared=divine.normalizeEntries(preset.divineEntries).map(x=>({...x,id:uid(),used:false}));
@@ -1462,19 +1526,42 @@
     }else $('#slot-breakdown').textContent='Slot calculation is unavailable offline; manual totals are retained.';
     $('#slot-controls').innerHTML=state.slots.map((n,l)=>`<label class="slot-control">${l===0?'Cantrip':`Level ${l}`}<input type="number" min="0" max="50" step="1" value="${n}" data-slot-level="${l}" aria-label="Daily slots for ${esc(labelLevel(l))}"></label>`).join('');
   }
+  // Guide buttons spend an actual prepared copy (lowest usable slot first).
+  function guideCopies(spell,context){
+    const ordinary=state.prepared.filter(p=>p.spellId===spell.id)
+      .map(p=>({entry:p,level:preparedSlot(p,state.spells),high:false}));
+    const high=(state.divine?.prepared||[]).filter(p=>p.spellId===spell.id&&p.baseLevel===spell.level)
+      .map(p=>({entry:p,level:p.slotLevel,high:true}));
+    const copies=[...ordinary,...high].sort((a,b)=>a.level-b.level);
+    const capacity=new Map();
+    const ready=copies.filter(({entry,level,high})=>{
+      if(entry.used)return false;
+      if(!capacity.has(level)){
+        const total=context.divine.find(x=>x.level===level)?.total||0;
+        const used=(state.divine?.prepared||[]).filter(p=>p.slotLevel===level&&p.used).length;
+        capacity.set(level,high?total-used:remainingCastCapacity(level));
+      }
+      if(capacity.get(level)<1)return false;
+      capacity.set(level,capacity.get(level)-1);
+      return true;
+    });
+    return {copies,ready};
+  }
   function castBuff(spellId){
     const spell=state.spells.find(s=>s.id===spellId);
-    const entry=spell&&state.prepared.find(p=>p.spellId===spellId&&!p.used);
-    if(!entry){toast('No uncast prepared copies of this spell.');return false;}
-    if(remainingCastCapacity(spell.level)===0){toast('Current spell slot capacity exhausted. Restore Intelligence or wait until rest.');return false;}
-    entry.used=true;
-    persist();render();toast(spell.name+' cast.');
+    if(!spell)return false;
+    const {copies,ready}=guideCopies(spell,prepContext());
+    const copy=ready[0];
+    if(!copy){toast(copies.some(p=>!p.entry.used)?'Current slot capacity exhausted. Restore Intelligence or wait until rest.':'No uncast prepared copies of this spell.');return false;}
+    copy.entry.used=true;
+    persist();render();toast(spell.name+' cast from '+labelLevel(copy.level).toLowerCase()+'.');
     return true;
   }
   function renderSpellGuide(selector,versionId,label){
     const canonical=name=>String(name??'').trim().toLowerCase().replace(/\s+/g,' ');
     const rows=document.querySelectorAll(selector+' [data-buff-name]');
     let matched=0;
+    const context=prepContext();
     for(const row of rows){
       const level=Number(row.dataset.buffLevel);
       const spell=state.spells.find(s=>Number(s.level)===level&&canonical(s.name)===canonical(row.dataset.buffName));
@@ -1484,15 +1571,15 @@
       matched++;
       if(viewButton){viewButton.disabled=false;viewButton.dataset.id=spell.id;}
       if(dc){const save=String(spell.save||'').trim();dc.textContent=save&&!/^none\b/i.test(save)?' · DC '+dcFor(spell.level,spell.school)+' if applicable':'';}
-      const copies=state.prepared.filter(p=>p.spellId===spell.id);
-      const uncast=copies.filter(p=>!p.used).length,cast=copies.length-uncast;
-      const ready=Math.min(uncast,remainingCastCapacity(level));
-      const free=Math.max(0,prepLimit(level)-currentCount(level));
+      const result=guideCopies(spell,context);
+      const uncast=result.copies.filter(p=>!p.entry.used).length,cast=result.copies.length-uncast;
+      const ready=result.ready.length;
+      const free=slotChoices(context,spell).reduce((total,x)=>total+x.free,0);
       button.dataset.id=spell.id;
       button.disabled=free===0;
-      button.title=free===0?'No free preparation slots at this level':'Prepare one copy of '+spell.name;
+      button.title=free===0?'No eligible free preparation slots':'Choose a slot for '+spell.name;
       if(castButton){castButton.dataset.id=spell.id;castButton.disabled=ready===0;castButton.title=ready===0?'No uncast prepared copies':'Cast one prepared copy of '+spell.name;castButton.textContent=ready>0?'Cast ('+ready+')':'Cast';}
-      status.textContent=ready+' ready · '+cast+' cast · '+free+' free L'+level+' slot'+(free===1?'':'s')+(uncast>ready?' · '+(uncast-ready)+' unavailable':'');
+      status.textContent=ready+' ready · '+cast+' cast · '+free+' eligible free slot'+(free===1?'':'s')+(uncast>ready?' · '+(uncast-ready)+' unavailable':'');
     }
     const version=document.getElementById(versionId);
     if(version)version.textContent='v61 · '+rows.length+' '+label+' · '+matched+' matched to your spellbook';
@@ -1692,9 +1779,14 @@
       tags:[...[...document.querySelectorAll('[data-spell-tag]:checked')].map(el=>el.dataset.spellTag),...$('#spell-custom-tags').value.split(',')]
     });
     if(previous){
-      const currentPrepared=state.prepared.filter(p=>p.spellId===previous.id).length;
-      if(currentPrepared && previous.level!==data.level && currentCount(data.level)+currentPrepared>prepLimit(data.level)){
-        toast('Clear some prepared spells or increase available slots before changing this spell level.');return;
+      if(previous.level!==data.level){
+        const copies=state.prepared.filter(p=>p.spellId===previous.id);
+        const native=copies.filter(p=>p.slotLevel===undefined).length;
+        const clash=copies.some(p=>p.slotLevel!==undefined&&p.slotLevel<data.level);
+        if(clash||(native&&native+currentCount(data.level)>prepLimit(data.level))||
+            state.divine?.prepared.some(p=>p.spellId===previous.id)){
+          toast('Remove conflicting prepared copies before changing this spell level.');return;
+        }
       }
       state.spells[state.spells.indexOf(previous)]=data;
     }else state.spells.push(data);
@@ -1735,7 +1827,7 @@
     for(const [level,names] of Object.entries(window.STARTER_PREPARATION||{})){
       for(const name of names){
         const spell=state.spells.find(s=>s.name===name && s.level===Number(level));
-        if(spell && next.filter(p=>state.spells.find(s=>s.id===p.spellId)?.level===Number(level)).length<prepLimit(Number(level))) next.push({id:uid(),spellId:spell.id,used:false});
+        if(spell && next.filter(p=>preparedSlot(p,state.spells)===Number(level)).length<prepLimit(Number(level))) next.push({id:uid(),spellId:spell.id,used:false});
       }
     }
     state.prepared=next;persist();render();toast('Last recorded preparation loaded.');
@@ -1816,7 +1908,7 @@
         toast('Dice are busy or this formula is not supported.');
     }
     else if(action==='prepare-level'){const sel=$(`#prep-select-${level}`);if(sel?.value)prepare(sel.value);}
-    else if(action==='toggle-cast'){const p=state.prepared.find(p=>p.id===id);if(p){const spell=state.spells.find(s=>s.id===p.spellId);if(!p.used&&(!spell||remainingCastCapacity(spell.level)===0)){toast('Current spell slot capacity exhausted.');return;}p.used=!p.used;persist();render();}}
+    else if(action==='toggle-cast'){const p=state.prepared.find(p=>p.id===id);if(p){const spell=state.spells.find(s=>s.id===p.spellId);if(!p.used&&(!spell||remainingCastCapacity(preparedSlot(p,state.spells))===0)){toast('Current spell slot capacity exhausted.');return;}p.used=!p.used;persist();render();}}
     else if(action==='remove-prep'){state.prepared=state.prepared.filter(p=>p.id!==id);persist();render();}
   }
   const thirdPanelTemplate=document.getElementById('factotum-third-panel');
@@ -1836,6 +1928,23 @@
   $('#dialog-close').addEventListener('click',closeEditor);
   $('#cancel-spell').addEventListener('click',closeEditor);
   $('#spell-form').addEventListener('submit',saveEditor);
+  const prepareDialog=document.createElement('dialog');
+  prepareDialog.id='prepare-slot-dialog';
+  prepareDialog.className='spell-dialog';
+  prepareDialog.setAttribute('aria-labelledby','prepare-slot-title');
+  prepareDialog.innerHTML=`<form method="dialog">
+    <div class="dialog-top"><h2 id="prepare-slot-title">Choose a spell slot</h2></div>
+    <div class="dialog-body"><p id="prepare-slot-spell"></p>
+      <label class="form-field">Slot to use<select id="prepare-slot-select" autofocus required></select></label>
+      <p class="muted small">A higher slot does not change the spell's level or save DC. Heighten Spell is separate and is not applied here.</p>
+    </div>
+    <div class="dialog-actions"><div class="dialog-spacer"></div>
+      <button type="button" class="btn btn-outline" id="prepare-slot-cancel">Cancel</button>
+      <button type="submit" class="btn btn-accent">Prepare</button>
+    </div></form>`;
+  document.body.append(prepareDialog);
+  prepareDialog.querySelector('form').addEventListener('submit',confirmPreparation);
+  $('#prepare-slot-cancel').addEventListener('click',()=>prepareDialog.close());
   $('#spell-level').addEventListener('change',renderDCPreview);
   $('#spell-school').addEventListener('change',renderDCPreview);
   $('#delete-spell').addEventListener('click',deleteSpell);

@@ -1,0 +1,100 @@
+// With a local web server running: node tests/preparation-slots.browser.cjs [app URL].
+// Optional: set PLAYWRIGHT_MODULE and CHROMIUM_PATH for a system installation.
+const assert=require('node:assert/strict');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+ try {
+  const page=await browser.newPage({viewport:{width:393,height:740},isMobile:true,hasTouch:true});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('dialog',d=>d.accept());
+  await page.goto(process.argv[2]||'http://localhost:8765/');
+  await page.evaluate(()=>{
+   const s=window.GRIMOIRE.getState();
+   const sp=s.spells.find(x=>x.name==='Enervation');
+   s.intelligence=54;
+   s.sheet.identity.divineRank=10;
+   s.sheet.features.push({id:'salient-divine-spellcasting',name:'Divine Spellcasting',category:'Salient divine ability'});
+   s.autoSlots=false;
+   s.slots=s.manualSlots=[0,0,0,0,1,0,2,0,0,0];
+   s.cogitation={level:6,used:false,spellId:null};
+   s.prepared=[{id:'legacy',spellId:sp.id,used:true}];
+   s.presets=[{id:'legacy',name:'Legacy',entries:[{level:4,name:sp.name}]}];
+   localStorage.setItem('ashen-crown-grimoire-v1',JSON.stringify(s));
+  });
+  const relevant=()=>page.evaluate(()=>{
+   const s=GRIMOIRE.getState(), id=s.spells.find(x=>x.name==='Enervation').id;
+   return {normal:s.prepared.filter(x=>x.spellId===id),divine:s.divine.prepared.filter(x=>x.spellId===id),base:s.spells.find(x=>x.id===id).level};
+  });
+  await page.reload();
+  assert.equal((await relevant()).normal[0].used,true);
+  const library=page.locator('article.spell-card').filter({has:page.getByRole('heading',{name:'Enervation',exact:true})});
+  const prepare=library.getByRole('button',{name:'＋ Prepare'});
+  const modal=page.getByRole('dialog',{name:'Choose a spell slot'});
+  const options=()=>modal.locator('option').evaluateAll(x=>x.map(o=>Number(o.value)));
+  const choose=async level=>{
+   await modal.getByLabel('Slot to use').selectOption(String(level));
+   await modal.getByRole('button',{name:'Prepare',exact:true}).click();
+   assert.equal(await modal.count(),0);
+  };
+  const nav=async target=>page.locator('.mobile-nav [data-view="'+target+'"]').click();
+  await page.locator('#search').fill('Enervation');
+  await prepare.click();
+  let list=await options();
+  assert.equal(list[0],6,'full native slot is not offered; Cogitation takes one of two 6th slots');
+  assert.ok(list.includes(10),'divine slots offered when enabled');
+  await modal.getByRole('button',{name:'Cancel'}).click();
+  assert.equal((await relevant()).normal.length,1);
+  await prepare.click();await choose(6);
+  const snap=await relevant();
+  assert.equal(snap.normal[1].slotLevel,6);
+  assert.equal(snap.base,4);
+  await prepare.click();
+  assert.equal((await options())[0],10,'filled 6th slot and the feat reservation remain unavailable');
+  await choose(10);
+  assert.equal((await relevant()).divine[0].baseLevel,4);
+  await nav('prepared');
+  await page.locator('[data-fold-key="prep-6"] summary').click();
+  const six=page.locator('[data-fold-key="prep-6"] .prep-item').filter({hasText:'Enervation'});
+  assert.match(await six.textContent(),/base L4 · DC /);
+  await six.getByRole('button',{name:'Cast',exact:true}).click();
+  assert.equal((await relevant()).normal[1].used,true);
+  await page.locator('[data-fold-key="presets"] summary').click();
+  await page.locator('#preset-name').fill('Higher slots');
+  await page.locator('#save-preset').click();
+  await page.reload();
+  const restored=await relevant();
+  assert.deepEqual(restored.normal.map(x=>[x.slotLevel,x.used]),[[undefined,true],[6,true]]);
+  assert.equal(restored.divine[0].slotLevel,10);
+  await nav('prepared');
+  await page.locator('#preset-select').selectOption({label:'Higher slots (2 spells)'});
+  await page.locator('#load-preset').click();
+  assert.deepEqual((await relevant()).normal.map(x=>[x.slotLevel,x.used]),[[undefined,false],[6,false]]);
+  assert.equal((await relevant()).divine[0].slotLevel,10);
+  await page.locator('#preset-select').selectOption('legacy');
+  await page.locator('#load-preset').click();
+  assert.equal((await relevant()).normal.length,1);
+  assert.equal((await relevant()).normal[0].slotLevel,undefined);
+  // The Ready guide must recognise a copy in a different slot if the base spell is already spent.
+  await page.locator('#preset-select').selectOption({label:'Higher slots (2 spells)'});
+  await page.locator('#load-preset').click();
+  await nav('journal');
+  await page.locator('[data-fold-key="notes-offense"] > summary').click();
+  const guide=page.locator('#offensive-guide [data-buff-name="Enervation"]').first();
+  const detail=guide.locator('xpath=ancestor::details[not(@data-fold-key)][1]');
+  if(await detail.count())await detail.evaluate(x=>x.open=true);
+  await guide.locator('[data-buff-cast]').click();
+  assert.deepEqual((await relevant()).normal.map(x=>x.used),[true,false]);
+  await guide.locator('[data-buff-cast]').click();
+  assert.deepEqual((await relevant()).normal.map(x=>x.used),[true,true]);
+  await guide.locator('[data-buff-cast]').click();
+  assert.equal((await relevant()).divine[0].used,true);
+  await nav('prepared');
+  await page.locator('#reset-casts').click();
+  assert.deepEqual((await relevant()).normal.map(x=>x.used),[false,false]);
+  assert.equal((await relevant()).divine[0].used,false);
+  assert.deepEqual(errors,[]);
+  console.log('Mobile picker, legality, casting, legacy save, reload, presets and rest passed.');
+ } finally {await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});
