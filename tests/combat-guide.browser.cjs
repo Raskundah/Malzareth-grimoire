@@ -59,7 +59,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   assert.equal(await page.locator('#divine-ar-level').inputValue(),'4');
   assert.equal(await page.locator('#divine-ar-meta').inputValue(),'0');
   assert.equal(await snapshot(),before,'loading only pre-fills the tracker and never changes the save');
-  assert.ok(await page.evaluate(async()=> (await caches.keys()).includes('malzareth-grimoire-cache-v71')));
+  assert.ok(await page.evaluate(async()=> (await caches.keys()).includes('malzareth-grimoire-cache-v72')));
   await context.setOffline(true);
   await page.reload();
   await page.locator('.mobile-nav [data-view="prepared"]').click();

@@ -1,9 +1,9 @@
-/* Malzareth's Grimoire v1.0 — vanilla JavaScript, no dependencies or trackers. */
+/* Spellbook, preparation and browser saves. */
 (() => {
   'use strict';
   const STORAGE_KEY = 'ashen-crown-grimoire-v1';
   const MAX_LEVEL = 9;
-  // Legacy copies omit slotLevel: they occupy the spell's own circle.
+  // Older saves omit slotLevel. Use the spell’s level in that case.
   function normalizeSlotLevel(value, base){
     return Number.isInteger(value)&&value>=base&&value<=MAX_LEVEL?value:base;
   }
@@ -74,9 +74,9 @@
     for(const x of sheet.inventory.filter(x=>x.id.startsWith('meridian-sale-'))){
       if(x.qty>0){proceeds+=x.qty*Number(x.valueGp||0);x.qty=0;x.equipped=false;x.location='Sold';}
     }
-    // Respect earlier individual sale confirmations. Exact final checkpoint is never charged twice.
+    // Don’t deduct items sold before this checkpoint.
     const before=Number(c.gp||0);if(before!==1217631)c.gp=before+proceeds-150000;
-    // Preserve local edits; add the campaign award exactly once; don't overwrite a later XP value.
+    // Add the award once and leave later XP totals alone.
     const xp=Number(sheet.identity.xp);if(xp===276499)sheet.identity.xp=282499;else if(xp!==282499)sheet.identity.xp=xp+6000;
     sheet.identity.xpNext=300000;sheet.identity.xpNote='Meridian expedition +6,000 XP; campaign checkpoint 282,499 / 300,000. Local later adjustments preserved.';
     for(const x of sheet.inventory){if(x.id==='meridian-books'){x.location='Demiplane / vault';x.notes=x.notes.replace('Not yet learned or transcribed.','Eligible spells transcribed; prohibited spells retained for scholars.');}if(x.id==='meridian-archive'){x.location='Meridian Annex / secure archive';}if(x.id==='meridian-mirror'||x.id==='meridian-tokens'){x.location='Demiplane / vault';x.equipped=false;}if(x.id==='meridian-prism'){x.location='Carried / research';}}
@@ -138,9 +138,7 @@
   const calcSlots = (score,level) => slotRules
     ? slotRules.calculate(score,level,true)
     : {entries:[],totals:[...(window.DEFAULT_SLOTS||[5,8,8,7,6,6,5]),0,0,0]};
-  // Only mark a save migrated when the newly deployed default catalog is
-  // actually present. This prevents a mixed old/new PWA cache from falsely
-  // recording a successful migration without adding the spells.
+  // Don’t mark the save migrated until the new catalogue has loaded.
   const completeCystDefaults = [...NEW_CYST_NAMES].every(name =>
     defaults.some(s => s.status === 'cyst' && s.name === name)
   );
@@ -165,8 +163,7 @@
     && sheetModel?.createDefault()?.inventory?.some(x=>x.id==='jade-shapechange-circlet');
   const completeEquipmentDefaults = sheetModel?.createDefault()?.inventory?.some(x=>x.id==='orange-prism-ioun-stone')
     && sheetModel?.createDefault()?.combat?.saveResistance===5;
-  // Only migrate after the entire added spell-catalog script has loaded;
-  // protects installed phones with a transient mixed PWA cache.
+  // An installed copy can briefly load an older catalogue during an update.
   const completeLevel78Research = window.RESEARCH_ARCHIVE78?.revision===2
     && window.RESEARCH_ARCHIVE78.verified===true
     && Number(window.RESEARCH_ARCHIVE78.added)>=120
@@ -210,7 +207,7 @@
     const log=Array.isArray(x.history)?x.history.filter(v=>v&&['insight','knowledge','dilettante','manual','defense','strike','piety','surge'].includes(v.kind)).slice(-30).map(v=>({kind:v.kind,key:String(v.key||'').slice(0,100),label:String(v.label||'').slice(0,160)})):[];
     return {spent:Math.max(0,Math.min(5,Math.trunc(Number(x.spent)||0))),knowledgeUsed:used,cantrip:choices,second:factotumSpellLevel(x.second)>=0&&x.second!==choices?x.second:'',third:factotumSpellLevel(x.third)>=0?x.third:'',fourth:factotumSpellLevel(x.fourth)>=0?x.fourth:'',history:log};
   }
-  // Active effects are overlays; campaign rule: effective INT also determines automatic slot capacity. Permanent scores remain unchanged.
+  // Keep equipped scores separate from buffs. In this campaign, active INT also sets slot capacity.
   function activeBuffStats(s){
     const c=s.sheet?.combat||{},b=c.buffs||{},id=s.sheet?.identity||{};
     const ab={...s.abilities,INT:Number(s.intelligence)||10},base={...ab};
@@ -471,9 +468,7 @@
         if(starter?.school)spell.school=starter.school;
       }
     }
-    // Non-destructive migration for saves that missed the earlier update,
-    // including phones that cached new app.js with old data.js.
-    // Once v3 is stored, intentional subsequent deletions stay deleted.
+    // Backfill missed spells once. Later player deletions are kept.
     if ((Number(input.version) || 1) < 3 && completeCystDefaults) {
       for (const starter of defaults) {
         if (starter.status !== 'cyst' || !NEW_CYST_NAMES.has(starter.name)) continue;
@@ -482,7 +477,7 @@
         }
       }
     }
-    // One-time campaign advancement; preserve preparation, presets and user edits.
+    // Update the character, not the current day’s preparation.
     const advance = (Number(input.version)||1)<9 && completeLevel13Defaults;
     if(advance){
       for(const name of LEVEL13_NAMES){
@@ -534,8 +529,7 @@
       const starter=defaults.find(s=>s.name==='Freedom'&&s.level===9&&s.status==='spellbook');
       if(starter&&!spells.some(s=>s.level===9&&s.name.toLowerCase()==='freedom'))spells.push(structuredClone(starter));
     }
-    // Previously completed, approved two-year project: import every new
-    // school-legal level 7/8 inscription. The current day-state is not reset.
+    // Add the spells learned in the two-year downtime, without preparing them.
     const archive78=(Number(input.version)||1)<13 && completeLevel78Research;
     if(archive78){
       const normalizeName=name=>String(name).toLowerCase().replace(/[’']/g,'').replace(/[^a-z0-9]/g,'');
@@ -546,8 +540,7 @@
           spells.push(structuredClone(starter));
       }
     }
-    // Version 14: repair only incorrect entries created by our previous bulk
-    // transcription, never user-created records or entries from other sources.
+    // v14: fix the affected bulk imports, not user-created spells.
     // Import ONLY newly verified spells so intentional deletions remain deleted.
     const audit78=(Number(input.version)||1)<14 && completeLevel78Research;
     if(audit78){
@@ -568,8 +561,7 @@
           spells.push(structuredClone(starter));
       }
     }
-    // Populate blank verified fields. Replace only unchanged old boilerplate;
-    // never overwrite the player's edited descriptions or named custom spells.
+    // Fill missing spell details and replace unchanged starter text.
     const enhanceDetails=(Number(input.version)||1)<17 && completeSpellDetails;
     if(enhanceDetails){
       const original=window.SPELL_DETAIL_AUDIT.previousDescriptionById;
@@ -600,8 +592,7 @@
         }
       }
     }
-    // Tag migration is additive and never replaces an explicitly saved tag list,
-    // including an intentionally emptied list. New starter inscriptions are seeded.
+    // Seed tags only when there’s no saved list. An empty list is a valid choice.
     for(const spell of spells)if(!Array.isArray(spell.tags))spell.tags=spellTagger?.tagsFor(spell)||[];
     const ids = new Set();
     for(const s of spells){if(ids.has(s.id)) s.id=uid(); ids.add(s.id);}
@@ -634,8 +625,7 @@
       : !!slotRules && existingSlots.every((n,l)=>n===calculated[l]);
     const manualSlots = autoSlots ? savedManual : (Array.isArray(input.manualSlots) ? savedManual : existingSlots);
     const slots = autoSlots ? [...calculated] : [...manualSlots];
-    // Auto changes must not silently delete already prepared spells.
-    // Mark excess preparations in the UI instead of inflating RAW limits.
+    // Automatic limits can leave extra copies visible but unavailable.
     if(!autoSlots){
       for(let l=0;l<=MAX_LEVEL;l++){
         const count = prepared.filter(p=>preparedSlot(p,spells)===l).length;
@@ -802,7 +792,7 @@
     if(acquire && sheet){
       const baseline=sheetModel.createDefault();
       const cur=sheet.currency;
-      // Only replace a precisely recognised source balance. Never deduct twice from custom cash.
+      // Adjust only the known starting balance.
       if((cur.gp===271517 && cur.sp===4 && cur.cp===8) || (cur.gp===11367 && cur.sp===9 && cur.cp===8)){
         Object.assign(cur,{gp:262892,sp:4,cp:8,notes:baseline.currency.notes});
       }else if(!String(cur.notes||'').includes('8,625 gp scrolls')){
@@ -818,7 +808,7 @@
       const oldMax=Number(sheet.combat.maxHP)||0;
       if(oldMax>0&&oldMax<150){
         const gained=150-oldMax;
-        // Maintain the injury difference, rather than silently healing on upgrade.
+        // Keep the same amount of damage after raising max HP.
         if(sheet.combat.currentHP>0)sheet.combat.currentHP=Math.min(150,sheet.combat.currentHP+gained);
         sheet.combat.maxHP=150;
       }
@@ -1107,7 +1097,7 @@
     } catch(e) { console.warn('Unable to load local save', e); return stateFactory(); }
   };
   let state=load();
-  // Shared, local-only state interface for the Dice tab's skill checks.
+  // The Dice tab reads skill modifiers from the live sheet.
   window.GRIMOIRE = {
     getState:()=>state,
     activeBuffStats:()=>activeBuffStats(state),
@@ -1368,7 +1358,7 @@
     }
     dialog.close();persist();render();toast(`${spell.name} prepared in a ${labelLevel(level).toLowerCase()} slot.`);
   }
-  // UI-only preferences; never included in or modify the character save.
+  // Keep display preferences out of character backups.
   const foldKey='malzareth-grimoire-folds-v1';
   let folds={};try{folds=JSON.parse(localStorage.getItem(foldKey)||'{}')||{};}catch{}
   function foldPreference(key,fallback){return typeof folds[key]==='boolean'?folds[key]:fallback;}
@@ -1526,7 +1516,7 @@
     }else $('#slot-breakdown').textContent='Slot calculation is unavailable offline; manual totals are retained.';
     $('#slot-controls').innerHTML=state.slots.map((n,l)=>`<label class="slot-control">${l===0?'Cantrip':`Level ${l}`}<input type="number" min="0" max="50" step="1" value="${n}" data-slot-level="${l}" aria-label="Daily slots for ${esc(labelLevel(l))}"></label>`).join('');
   }
-  // Guide buttons spend an actual prepared copy (lowest usable slot first).
+  // Quick-cast spends the lowest available prepared copy.
   function guideCopies(spell,context){
     const ordinary=state.prepared.filter(p=>p.spellId===spell.id)
       .map(p=>({entry:p,level:preparedSlot(p,state.spells),high:false}));
@@ -1611,7 +1601,7 @@
     if(view!=='journal'||!combatGuide)return;
     const panel=$('#alter-combat-options');
     const canLoad=divine?.has(state,'salient-alter-reality');
-    // Only regenerate if availability changes; keep open cards and scroll position.
+    // Keep open cards and scroll position between renders.
     if(panel.dataset.available===String(!!canLoad))return;
     panel.dataset.available=String(!!canLoad);
     panel.innerHTML=combatGuide.reality.map(([category,options],i)=>`<details class="reference-card" ${i===0?'open':''}><summary>${esc(category)}</summary>
@@ -2164,13 +2154,13 @@
   });
   render();setView('library');
   if('serviceWorker' in navigator && (location.protocol==='https:' || ['localhost','127.0.0.1'].includes(location.hostname))){
-    // Ask for a fresh worker instead of accepting a stale cached sw.js.
+    // Check for a fresh service worker when the app opens.
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('./sw.js', {updateViaCache:'none'})
         .then(reg => reg.update().catch(() => {}))
         .catch(err => console.warn('Offline caching unavailable',err));
     });
-    // On future worker updates, reload once to display the new version.
+    // Reload once after the new worker takes over.
     if (navigator.serviceWorker.controller) {
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (!sessionStorage.getItem('grimoire-worker-reloaded')) {
